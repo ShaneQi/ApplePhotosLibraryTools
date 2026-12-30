@@ -37,17 +37,22 @@ public final class Asset: Identifiable, Sendable {
 
     /// Where in Photos the asset belongs.
     public enum Source: String, Sendable, CaseIterable {
-        case library = "Library"
+        case personalLibrary = "Personal Library"
+        /// The iCloud Shared Library, which is separate from shared albums.
+        case sharedLibrary = "Shared Library"
         case sharedAlbum = "Shared Album"
         case sharedWithYou = "Shared with You"
 
-        init(bundleScope: Int) {
+        init(bundleScope: Int, isInSharedLibrary: Bool) {
             switch bundleScope {
             case 1, 2: self = .sharedAlbum
             case 3: self = .sharedWithYou
-            default: self = .library
+            default: self = isInSharedLibrary ? .sharedLibrary : .personalLibrary
             }
         }
+
+        /// Whether it is part of the user's own library, personal or shared.
+        public var isLibrary: Bool { self == .personalLibrary || self == .sharedLibrary }
     }
 
     public struct Coordinate: Sendable, Equatable {

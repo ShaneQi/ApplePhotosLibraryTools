@@ -19,7 +19,7 @@ final class LibraryModel {
     private(set) var totalCount = 0
     var selection: Set<Asset.ID> = []
 
-    var filter = AssetFilter.everything { didSet { if filter != oldValue { refresh() } } }
+    var filter = AssetFilter.library { didSet { if filter != oldValue { refresh() } } }
     var searchText = "" { didSet { if searchText != oldValue { refresh() } } }
     var sort = AssetSortOrder.saved {
         didSet {
@@ -104,8 +104,10 @@ final class LibraryModel {
 }
 
 enum AssetFilter: String, CaseIterable, Identifiable {
-    case everything = "Everything"
     case library = "Library"
+    case personalLibrary = "Personal Library"
+    case sharedLibrary = "Shared Library"
+    case everything = "Everything"
     case sharedAlbums = "Shared Albums"
     case sharedWithYou = "Shared with You"
     case hidden = "Hidden"
@@ -116,7 +118,9 @@ enum AssetFilter: String, CaseIterable, Identifiable {
     nonisolated func includes(_ asset: Asset) -> Bool {
         switch self {
         case .everything: true
-        case .library: asset.source == .library && !asset.isHidden && !asset.isTrashed
+        case .library: asset.source.isLibrary && !asset.isHidden && !asset.isTrashed
+        case .personalLibrary: asset.source == .personalLibrary && !asset.isHidden && !asset.isTrashed
+        case .sharedLibrary: asset.source == .sharedLibrary && !asset.isHidden && !asset.isTrashed
         case .sharedAlbums: asset.source == .sharedAlbum
         case .sharedWithYou: asset.source == .sharedWithYou
         case .hidden: asset.isHidden

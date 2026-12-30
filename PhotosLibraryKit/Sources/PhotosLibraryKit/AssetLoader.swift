@@ -56,6 +56,7 @@ private struct AssetLoader {
             exif["ZCAMERAMAKE"], exif["ZCAMERAMODEL"], exif["ZLENSMODEL"], exif["ZISO"],          // 29
             exif["ZAPERTURE"], exif["ZSHUTTERSPEED"], exif["ZFOCALLENGTH"],                       // 33
             exif["ZFOCALLENGTHIN35MM"], hasShare ? "s.ZTITLE" : "NULL",                           // 36
+            asset["ZACTIVELIBRARYSCOPEPARTICIPATIONSTATE"],                                       // 38
         ]
         var sql = "SELECT \(columns.joined(separator: ", ")) FROM ZASSET a"
         sql += " LEFT JOIN ZADDITIONALASSETATTRIBUTES x ON x.Z_PK = a.ZADDITIONALATTRIBUTES"
@@ -70,7 +71,7 @@ private struct AssetLoader {
         var assets: [Asset] = []
         try database.query(sql) { row in
             guard let key = row.int(0), let id = row.string(2) else { return }
-            let source = Asset.Source(bundleScope: row.int(9) ?? 0)
+            let source = Asset.Source(bundleScope: row.int(9) ?? 0, isInSharedLibrary: row.bool(38))
             let storedName = row.string(4)
 
             var originalURL: URL?

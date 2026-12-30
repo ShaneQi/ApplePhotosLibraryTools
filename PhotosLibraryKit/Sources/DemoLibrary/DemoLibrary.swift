@@ -31,6 +31,7 @@ public enum DemoLibrary {
         public var model: String?
         public var albums: [String] = []
         public var sharedAlbum: String?
+        public var inSharedLibrary = false
         public var keywords: [String] = []
         public var people: [String] = []
         public var hasOriginal = true
@@ -89,7 +90,7 @@ public enum DemoLibrary {
                 \(asset.trashed ? number(asset.taken.map { $0 + 86400 }) : "NULL"),
                 \(asset.width), \(asset.height), \(asset.duration), \(text(asset.type)), \(flag(asset.favorite)),
                 \(flag(asset.hidden)), \(flag(asset.trashed)), \(asset.edited ? 2 : 0), NULL,
-                \(asset.latitude), \(asset.longitude))
+                \(asset.latitude), \(asset.longitude), \(flag(asset.inSharedLibrary)))
                 """)
             try run("""
                 INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES (\(attributes), \(asset.caption == nil ? "NULL" : "\(pk)"),
@@ -169,7 +170,7 @@ public enum DemoLibrary {
             case 8: (asset.scope, asset.albums) = (3, [])
             case 12: asset.trashed = true
             case 15: asset.hidden = true
-            default: break
+            default: asset.inSharedLibrary = i % 2 == 0
             }
             return asset
         }
@@ -200,7 +201,7 @@ public enum DemoLibrary {
           ZBUNDLESCOPE INTEGER, ZDATECREATED REAL, ZADDEDDATE REAL, ZMODIFICATIONDATE REAL, ZTRASHEDDATE REAL,
           ZWIDTH INTEGER, ZHEIGHT INTEGER, ZDURATION REAL, ZUNIFORMTYPEIDENTIFIER TEXT, ZFAVORITE INTEGER,
           ZHIDDEN INTEGER, ZTRASHEDSTATE INTEGER, ZADJUSTMENTSSTATE INTEGER, ZAVALANCHEUUID TEXT,
-          ZLATITUDE REAL, ZLONGITUDE REAL);
+          ZLATITUDE REAL, ZLONGITUDE REAL, ZACTIVELIBRARYSCOPEPARTICIPATIONSTATE INTEGER);
         CREATE TABLE ZADDITIONALASSETATTRIBUTES (Z_PK INTEGER PRIMARY KEY, ZASSETDESCRIPTION INTEGER,
           ZORIGINALFILENAME TEXT, ZTITLE TEXT, ZTIMEZONEOFFSET INTEGER, ZORIGINALFILESIZE INTEGER);
         CREATE TABLE ZASSETDESCRIPTION (Z_PK INTEGER PRIMARY KEY, ZLONGDESCRIPTION TEXT);

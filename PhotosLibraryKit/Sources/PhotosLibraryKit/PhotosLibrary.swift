@@ -41,7 +41,7 @@ public struct PhotosLibrary: Sendable, Equatable {
 
     private func scopeURL(_ source: Asset.Source) -> URL {
         switch source {
-        case .library: url
+        case .personalLibrary, .sharedLibrary: url
         case .sharedAlbum: url.appending(path: "scopes/cloudsharing")
         case .sharedWithYou: url.appending(path: "scopes/syndication")
         }

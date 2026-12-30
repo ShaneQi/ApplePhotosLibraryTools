@@ -67,6 +67,17 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
     }
 }
 
+@Test func tellsSharedLibraryFromPersonal() throws {
+    let shared = demo { $0.inSharedLibrary = true }
+    let personal = demo { _ in }
+    try withLibrary([shared, personal]) { library in
+        let assets = try library.loadAssets()
+        #expect(assets.first { $0.id == shared.uuid }?.source == .sharedLibrary)
+        #expect(assets.first { $0.id == personal.uuid }?.source == .personalLibrary)
+        #expect(assets.allSatisfy { $0.originalURL != nil })
+    }
+}
+
 @Test func treatsPlaceholdersAsMissing() throws {
     try withLibrary([demo { $0.size = 0; $0.hasOriginal = false }]) { library in
         let asset = try #require(try library.loadAssets().first)
@@ -83,6 +94,7 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
         sqlite3_open(library.databaseURL.path(percentEncoded: false), &db)
         for sql in ["DROP TABLE ZEXTENDEDATTRIBUTES", "DROP TABLE Z_1KEYWORDS", "DROP TABLE ZSHARE",
                     "ALTER TABLE ZASSET DROP COLUMN ZDURATION",
+                    "ALTER TABLE ZASSET DROP COLUMN ZACTIVELIBRARYSCOPEPARTICIPATIONSTATE",
                     "ALTER TABLE ZDETECTEDFACE RENAME COLUMN ZASSETFORFACE TO ZASSET"] {
             #expect(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
         }
