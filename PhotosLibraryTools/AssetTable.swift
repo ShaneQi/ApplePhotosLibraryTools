@@ -14,7 +14,7 @@ struct AssetTable: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let table = NSTableView()
+        let table = QuickLookTableView()
         table.style = .fullWidth
         table.usesAlternatingRowBackgroundColors = true
         table.allowsMultipleSelection = true
@@ -38,6 +38,7 @@ struct AssetTable: NSViewRepresentable {
         table.autosaveTableColumns = true
         // After autosave, which restores its own sort order: the model's is the one in effect.
         table.sortDescriptors = [NSSortDescriptor(key: sort.column.rawValue, ascending: sort.ascending)]
+        table.previewItem = { [weak coordinator = context.coordinator] in coordinator?.previewItem(row: $0) }
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
 
@@ -59,7 +60,7 @@ struct AssetTable: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
-        weak var table: NSTableView?
+        weak var table: QuickLookTableView?
         private var parent: AssetTable
         private var shownRevision = -1
         private var isApplyingSelection = false
@@ -83,6 +84,11 @@ struct AssetTable: NSViewRepresentable {
                 table.selectRowIndexes(rows, byExtendingSelection: false)
                 isApplyingSelection = false
             }
+            table.updateQuickLook()
+        }
+
+        func previewItem(row: Int) -> QuickLookItem? {
+            parent.assets.indices.contains(row) ? QuickLookItem(parent.assets[row], in: parent.library) : nil
         }
 
         private func selectedIDs(in table: NSTableView) -> Set<Asset.ID> {
@@ -112,6 +118,7 @@ struct AssetTable: NSViewRepresentable {
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !isApplyingSelection, let table else { return }
             parent.selection = selectedIDs(in: table)
+            table.updateQuickLook()
         }
 
         func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {

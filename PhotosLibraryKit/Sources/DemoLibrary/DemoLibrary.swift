@@ -130,7 +130,12 @@ public enum DemoLibrary {
             if asset.hasOriginal {
                 let folder = url.appending(path: scope + (asset.scope == 2 ? "data/" : "originals/") + directory)
                 try files.createDirectory(at: folder, withIntermediateDirectories: true)
-                try Data().write(to: folder.appending(path: stored))
+                let original = folder.appending(path: stored)
+                if withImages && asset.kind == 0 {
+                    try writeImage(index, CGSize(width: asset.width / 2, height: asset.height / 2), to: original)
+                } else {
+                    try Data().write(to: original)
+                }
             }
             if let edits = asset.edits {
                 let file: [String: Any] = [

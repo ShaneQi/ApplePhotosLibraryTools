@@ -66,9 +66,25 @@ public struct PhotosLibrary: Sendable, Equatable {
         return urls
     }
 
-    func editsURL(for asset: Asset) -> URL {
+    /// The best local file to show in Quick Look: with the user's edits, and playable for a video.
+    /// Falls back to a smaller picture when the original is only in iCloud.
+    public func quickLookURL(for asset: Asset) -> URL? {
+        var urls: [URL] = []
+        if asset.isEdited {
+            let suffixes = asset.kind.isVideo ? ["_2_0_a.mov"] : ["_1_201_a.heic", "_1_201_a.jpeg"]
+            urls += suffixes.map { renderURL($0, asset) }
+        }
+        // An edited photo's original lacks the edits, so there Photos' own previews come first.
+        if let original = asset.originalURL, asset.kind.isVideo || !asset.isEdited { urls.append(original) }
+        urls += previewURLs(for: asset)
+        return urls.first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+    }
+
+    func editsURL(for asset: Asset) -> URL { renderURL(".plist", asset) }
+
+    func renderURL(_ suffix: String, _ asset: Asset) -> URL {
         scopeURL(asset.source).appending(path: "resources/renders")
-            .appending(path: String(asset.id.prefix(1))).appending(path: asset.id + ".plist")
+            .appending(path: String(asset.id.prefix(1))).appending(path: asset.id + suffix)
     }
 
     /// Decodes the first of these images that exists, scaled down to fit.
