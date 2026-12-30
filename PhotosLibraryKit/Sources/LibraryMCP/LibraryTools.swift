@@ -152,6 +152,7 @@ struct LibraryTools {
             "modified": asset.dateModified.map(Self.format),
             "deleted": asset.dateTrashed.map(Self.format),
             "taken_utc_offset_seconds": asset.timeZoneOffset,
+            "types": asset.types.isEmpty ? nil : asset.types.map(\.rawValue),
             "type": asset.typeIdentifier,
             "favorite": asset.isFavorite,
             "recently_deleted": asset.isTrashed,
@@ -222,7 +223,7 @@ struct LibraryTools {
             tool("search_items", "Search items",
                  "Find photos and videos. All conditions must match. Returns the total count and size of all matches, and one page of items.",
                  [
-                    "query": value("string", "Words to find in the filename, title, caption, albums, people, keywords, camera or kind."),
+                    "query": value("string", "Words to find in the filename, title, caption, albums, people, keywords, camera, kind or types (such as Portrait, Cinematic, Spatial, Selfie or HDR)."),
                     "filter": option(filters.keys, "Which part of the library to search. Default: library (personal and shared library, without recently deleted)."),
                     "kind": option(Asset.Kind.allCases.map(\.rawValue), "Only this kind of item."),
                     "album": value("string", "Exact album name, ignoring case."),

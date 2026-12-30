@@ -55,7 +55,8 @@ private struct AssetInspector: View {
             }
             Section("General") {
                 InfoRow("Filename", asset.filename)
-                InfoRow("Kind", asset.isBurst ? "\(asset.kind.rawValue) (burst)" : asset.kind.rawValue)
+                InfoRow("Kind", asset.kind.rawValue)
+                InfoRow("Types", AssetColumn.types.text(asset))
                 InfoRow("Format", asset.formatText)
                 InfoRow("Size", asset.fileSize.map { Int64($0).formatted(.byteCount(style: .file)) })
                 InfoRow("Dimensions", asset.dimensionsText)

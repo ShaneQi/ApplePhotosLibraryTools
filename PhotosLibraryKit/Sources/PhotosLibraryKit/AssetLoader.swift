@@ -58,6 +58,8 @@ private struct AssetLoader {
             exif["ZFOCALLENGTHIN35MM"], hasShare ? "s.ZTITLE" : "NULL",                           // 36
             asset["ZACTIVELIBRARYSCOPEPARTICIPATIONSTATE"],                                       // 38
             extra["ZORIGINALWIDTH"], extra["ZORIGINALHEIGHT"], extra["ZORIGINALORIENTATION"],     // 39
+            asset["ZDEPTHTYPE"], asset["ZHDRTYPE"], asset["ZSPATIALTYPE"],                        // 42
+            extra["ZCAMERACAPTUREDEVICE"],                                                        // 45
         ]
         var sql = "SELECT \(columns.joined(separator: ", ")) FROM ZASSET a"
         sql += " LEFT JOIN ZADDITIONALASSETATTRIBUTES x ON x.Z_PK = a.ZADDITIONALATTRIBUTES"
@@ -92,11 +94,13 @@ private struct AssetLoader {
                 original = .init(width: width, height: height, orientation: orientation)
             }
 
+            let kind = Asset.Kind(kind: row.int(6) ?? 0, subtype: row.int(7) ?? 0, isScreenshot: row.bool(8))
             let sharedAlbum = row.string(37).map { [$0] } ?? []
             assets.append(Asset(
                 id: id,
                 filename: row.string(5) ?? storedName ?? id,
-                kind: .init(kind: row.int(6) ?? 0, subtype: row.int(7) ?? 0, isScreenshot: row.bool(8)),
+                kind: kind,
+                types: types(row, id: id, kind: kind, source: source),
                 source: source,
                 title: row.string(10),
                 caption: row.string(11),
@@ -131,6 +135,38 @@ private struct AssetLoader {
                 originalURL: originalURL))
         }
         return assets
+    }
+
+    private func types(_ row: SQLiteDatabase.Row, id: Asset.ID, kind: Asset.Kind, source: Asset.Source) -> [Asset.MediaType] {
+        var types: Set<Asset.MediaType> = []
+        if let type = Asset.MediaType(kind) { types.insert(type) }
+        // The front camera.
+        if row.int(45) == 1 { types.insert(.selfie) }
+        if row.string(26) != nil { types.insert(.burst) }
+        if row.bool(44) { types.insert(.spatial) }
+        // 2 and 3 are photos merged from several exposures, 5 is video, 10 and 11 are HDR photos.
+        // 4 is the plain exposure kept beside a merged one.
+        if let hdr = row.int(43), [2, 3, 5, 10, 11].contains(hdr) { types.insert(.hdr) }
+        if let identifier = row.string(21) {
+            if identifier == "com.compuserve.gif" { types.insert(.animated) }
+            if identifier.hasSuffix("raw-image") { types.insert(.raw) }
+        }
+
+        let hasDepth = row.bool(42)
+        if kind.isVideo {
+            if hasDepth { types.insert(.cinematic) }
+        } else if hasDepth || kind == .livePhoto {
+            // Whether an effect is on is only in the edits file. Few assets have one, so this stays quick.
+            let isEdited = row.bool(25)
+            let edits = isEdited ? Edits.namesInUse(at: library.editsURL(id: id, source: source)) : nil
+            if hasDepth {
+                let isPortrait = edits?.contains("Portrait") ?? (row.int(25) == 3)
+                types.insert(isPortrait ? .portrait : .depth)
+            }
+            for effect in [Asset.MediaType.loop, .bounce, .longExposure]
+            where edits?.contains(effect.rawValue) == true { types.insert(effect) }
+        }
+        return Asset.MediaType.allCases.filter(types.contains)
     }
 
     // MARK: - To-many relationships

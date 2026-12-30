@@ -3,7 +3,7 @@ import PhotosLibraryKit
 import UniformTypeIdentifiers
 
 enum AssetColumn: String, CaseIterable, Sendable {
-    case filename, dateTaken, kind, size, dimensions, duration, favorite, source, albums, people, keywords
+    case filename, dateTaken, kind, types, size, dimensions, duration, favorite, source, albums, people, keywords
     case title, camera, format, onThisMac, status, dateAdded, dateModified
 
     var label: String {
@@ -11,6 +11,7 @@ enum AssetColumn: String, CaseIterable, Sendable {
         case .filename: "Filename"
         case .dateTaken: "Date Taken"
         case .kind: "Kind"
+        case .types: "Types"
         case .size: "Size"
         case .dimensions: "Dimensions"
         case .duration: "Duration"
@@ -33,7 +34,7 @@ enum AssetColumn: String, CaseIterable, Sendable {
         switch self {
         case .filename: 200
         case .dateTaken, .dateAdded, .dateModified: 185
-        case .albums, .camera: 160
+        case .albums, .camera, .types: 160
         case .size, .duration, .favorite: 70
         default: 110
         }
@@ -76,6 +77,7 @@ enum AssetColumn: String, CaseIterable, Sendable {
         case .dateAdded: asset.dateAdded?.formatted(Self.date) ?? ""
         case .dateModified: asset.dateModified?.formatted(Self.date) ?? ""
         case .kind: asset.kind.rawValue
+        case .types: asset.types.map(\.rawValue).joined(separator: ", ")
         case .size: asset.fileSize.map { Int64($0).formatted(.byteCount(style: .file)) } ?? ""
         case .dimensions: asset.dimensionsText
         case .duration: asset.durationText ?? ""

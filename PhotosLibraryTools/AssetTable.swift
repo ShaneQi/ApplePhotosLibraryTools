@@ -36,6 +36,7 @@ struct AssetTable: NSViewRepresentable {
         }
         table.autosaveName = "AssetTable"
         table.autosaveTableColumns = true
+        placeNewColumns(in: table)
         // After autosave, which restores its own sort order: the model's is the one in effect.
         table.sortDescriptors = [NSSortDescriptor(key: sort.column.rawValue, ascending: sort.ascending)]
         table.previewItem = { [weak coordinator = context.coordinator] in coordinator?.previewItem(row: $0) }
@@ -52,6 +53,22 @@ struct AssetTable: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         return scroll
+    }
+
+    /// A restored layout puts columns it doesn't know last, so move those to their usual place, once.
+    private func placeNewColumns(in table: NSTableView) {
+        let key = "knownColumns"
+        let all = AssetColumn.allCases
+        // The list wasn't saved before Types was added.
+        let known = UserDefaults.standard.stringArray(forKey: key)
+            ?? all.filter { $0 != .types }.map(\.rawValue)
+        for (previous, column) in zip(all, all.dropFirst()) where !known.contains(column.rawValue) {
+            let from = table.column(withIdentifier: .init(column.rawValue))
+            let after = table.column(withIdentifier: .init(previous.rawValue))
+            guard from >= 0, after >= 0 else { continue }
+            table.moveColumn(from, toColumn: from > after ? after + 1 : after)
+        }
+        UserDefaults.standard.set(all.map(\.rawValue), forKey: key)
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {

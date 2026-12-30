@@ -35,6 +35,37 @@ public final class Asset: Identifiable, Sendable {
         }
     }
 
+    /// Everything special about how the asset was taken. One asset can have several.
+    public enum MediaType: String, Sendable, CaseIterable {
+        case livePhoto = "Live Photo"
+        case panorama = "Panorama"
+        case screenshot = "Screenshot"
+        case sloMo = "Slo-mo"
+        case timeLapse = "Time-lapse"
+        case screenRecording = "Screen Recording"
+        /// The background blur is on.
+        case portrait = "Portrait"
+        case cinematic = "Cinematic"
+        case spatial = "Spatial"
+        case loop = "Loop"
+        case bounce = "Bounce"
+        case longExposure = "Long Exposure"
+        case selfie = "Selfie"
+        case burst = "Burst"
+        case animated = "Animated"
+        case raw = "RAW"
+        case hdr = "HDR"
+        /// Depth was recorded without the Portrait blur being on. Recent iPhones do this on their own.
+        case depth = "Has Depth"
+
+        init?(_ kind: Kind) {
+            switch kind {
+            case .photo, .video, .other: return nil
+            default: self.init(rawValue: kind.rawValue)
+            }
+        }
+    }
+
     /// Where in Photos the asset belongs.
     public enum Source: String, Sendable, CaseIterable {
         case personalLibrary = "Personal Library"
@@ -90,6 +121,8 @@ public final class Asset: Identifiable, Sendable {
     public let id: String
     public let filename: String
     public let kind: Kind
+    /// In the order of `MediaType`.
+    public let types: [MediaType]
     public let source: Source
     public let title: String?
     public let caption: String?
@@ -121,7 +154,7 @@ public final class Asset: Identifiable, Sendable {
     public let originalURL: URL?
 
     init(
-        id: String, filename: String, kind: Kind, source: Source, title: String?, caption: String?,
+        id: String, filename: String, kind: Kind, types: [MediaType], source: Source, title: String?, caption: String?,
         dateTaken: Date?, dateAdded: Date?, dateModified: Date?, dateTrashed: Date?, timeZoneOffset: Int?,
         width: Int, height: Int, duration: Double?, fileSize: Int?, typeIdentifier: String?,
         isFavorite: Bool, isHidden: Bool, isTrashed: Bool, isEdited: Bool, isEditedByCamera: Bool, original: Original?,
@@ -131,6 +164,7 @@ public final class Asset: Identifiable, Sendable {
         self.id = id
         self.filename = filename
         self.kind = kind
+        self.types = types
         self.source = source
         self.title = title
         self.caption = caption

@@ -93,7 +93,7 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
         var db: OpaquePointer?
         sqlite3_open(library.databaseURL.path(percentEncoded: false), &db)
         for sql in ["DROP TABLE ZEXTENDEDATTRIBUTES", "DROP TABLE Z_1KEYWORDS", "DROP TABLE ZSHARE",
-                    "ALTER TABLE ZASSET DROP COLUMN ZDURATION",
+                    "ALTER TABLE ZASSET DROP COLUMN ZDURATION", "ALTER TABLE ZASSET DROP COLUMN ZDEPTHTYPE",
                     "ALTER TABLE ZASSET DROP COLUMN ZACTIVELIBRARYSCOPEPARTICIPATIONSTATE",
                     "ALTER TABLE ZDETECTEDFACE RENAME COLUMN ZASSETFORFACE TO ZASSET"] {
             #expect(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
@@ -161,6 +161,39 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
     #expect(try name([preview]) { ($0.edited, $0.kind, $0.filename) = (true, 1, "a.MOV") } == ".mov")
 }
 
+@Test func listsEveryTypeThatApplies() throws {
+    func types(_ change: (inout DemoLibrary.DemoAsset) -> Void) throws -> [Asset.MediaType] {
+        var result: [Asset.MediaType] = []
+        try withLibrary([demo(change)]) { result = try #require(try $0.loadAssets().first).types }
+        return result
+    }
+    func edits(_ identifier: String, on: Bool = true, _ settings: String = "") -> String {
+        #"{"adjustments": [{"identifier": "\#(identifier)", "enabled": \#(on), "settings": {\#(settings)}}]}"#
+    }
+    #expect(try types { _ in } == [])
+    #expect(try types { ($0.subtype, $0.frontCamera, $0.burst, $0.hdrType) = (2, true, true, 10) }
+        == [.livePhoto, .selfie, .burst, .hdr])
+    #expect(try types { $0.hdrType = 4 } == [])
+    #expect(try types { ($0.kind, $0.depthType, $0.hdrType) = (1, 2, 5) } == [.cinematic, .hdr])
+    #expect(try types { ($0.kind, $0.spatialType) = (1, 1) } == [.spatial])
+    #expect(try types { $0.type = "com.compuserve.gif" } == [.animated])
+    #expect(try types { $0.type = "com.adobe.raw-image" } == [.raw])
+    // Depth alone isn't a Portrait: the effect has to be on.
+    #expect(try types { $0.depthType = 1 } == [.depth])
+    #expect(try types { ($0.depthType, $0.editedByCamera, $0.edits) = (1, true, edits("DepthEffect")) } == [.portrait])
+    #expect(try types { ($0.depthType, $0.edited, $0.edits) = (1, true, edits("DepthEffect", on: false)) } == [.depth])
+    #expect(try types { ($0.depthType, $0.editedByCamera) = (1, true) } == [.portrait])
+    #expect(try types { ($0.subtype, $0.edited, $0.edits) = (2, true, edits("AutoLoop", #""flavor": "Mirror""#)) }
+        == [.livePhoto, .bounce])
+}
+
+@Test func findsItemsByType() throws {
+    try withLibrary([demo { $0.depthType = 1; $0.editedByCamera = true }, demo { _ in }]) { library in
+        let assets = try library.loadAssets()
+        #expect(assets.map { $0.matches("portrait") } == [true, false])
+    }
+}
+
 /// Opt-in check against a real library. Prints counts and timings only:
 /// `PHOTOS_LIBRARY="$HOME/Pictures/Photos Library.photoslibrary" swift test -c release --filter realLibrary`
 @Test(.enabled(if: ProcessInfo.processInfo.environment["PHOTOS_LIBRARY"] != nil))
@@ -180,6 +213,7 @@ func realLibrary() throws {
         with camera \(assets.count { $0.camera.name != nil }), with location \(assets.count { $0.coordinate != nil })
         """)
     for source in Asset.Source.allCases { print(source.rawValue, assets.count { $0.source == source }) }
+    for type in Asset.MediaType.allCases { print(type.rawValue, assets.count { $0.types.contains(type) && $0.source.isLibrary && !$0.isTrashed }) }
     #expect(!assets.isEmpty)
     #expect(Set(assets.map(\.id)).count == assets.count)
 }

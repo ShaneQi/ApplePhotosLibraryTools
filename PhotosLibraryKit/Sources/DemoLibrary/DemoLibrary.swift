@@ -22,6 +22,12 @@ public enum DemoLibrary {
         public var favorite = false
         public var hidden = false
         public var trashed = false
+        public var burst = false
+        /// Photos' own codes: depth 1 is a photo with depth, 2 a Cinematic video.
+        public var depthType = 0
+        public var hdrType = 0
+        public var spatialType = 0
+        public var frontCamera = false
         public var edited = false
         public var editedByCamera = false
         /// The JSON Photos would save for the edits. Without it, an edited asset has no details.
@@ -97,14 +103,15 @@ public enum DemoLibrary {
                 \(number(asset.taken)), \(number(asset.taken.map { $0 + 3600 })), \(number(asset.taken.map { $0 + 7200 })),
                 \(asset.trashed ? number(asset.taken.map { $0 + 86400 }) : "NULL"),
                 \(asset.width), \(asset.height), \(asset.duration), \(text(asset.type)), \(flag(asset.favorite)),
-                \(flag(asset.hidden)), \(flag(asset.trashed)), \(asset.editedByCamera ? 3 : asset.edited ? 2 : 0), NULL,
-                \(asset.latitude), \(asset.longitude), \(flag(asset.inSharedLibrary)))
+                \(flag(asset.hidden)), \(flag(asset.trashed)), \(asset.editedByCamera ? 3 : asset.edited ? 2 : 0), \(asset.burst ? "'burst'" : "NULL"),
+                \(asset.latitude), \(asset.longitude), \(flag(asset.inSharedLibrary)),
+                \(asset.depthType), \(asset.hdrType), \(asset.spatialType))
                 """)
             try run("""
                 INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES (\(attributes), \(asset.caption == nil ? "NULL" : "\(pk)"),
                 \(text(asset.filename)), \(text(asset.title)), \(number(asset.timeZoneOffset)), \(number(asset.size)),
                 \(asset.originalSize?.width ?? asset.width), \(asset.originalSize?.height ?? asset.height),
-                \(asset.originalOrientation))
+                \(asset.originalOrientation), \(flag(asset.frontCamera)))
                 """)
             if let caption = asset.caption {
                 try run("INSERT INTO ZASSETDESCRIPTION VALUES (\(pk), \(text(caption)))")
@@ -193,6 +200,9 @@ public enum DemoLibrary {
                 (asset.width, asset.height, asset.make, asset.model) = (1179, 2556, nil, nil)
             default: break
             }
+            asset.hdrType = i % 2 == 0 ? (asset.kind == 1 ? 5 : 10) : 0
+            asset.frontCamera = i % 8 == 1
+            asset.depthType = asset.kind == 1 ? (i % 4 == 1 ? 2 : 0) : (i % 7 == 0 || i % 5 == 2 ? 1 : 0)
             if asset.edited { asset.edits = sampleEdits[i / 7 % sampleEdits.count] }
             switch i % 17 {
             case 4: (asset.scope, asset.sharedAlbum, asset.albums) = (2, "Family", [])
@@ -246,10 +256,12 @@ public enum DemoLibrary {
           ZBUNDLESCOPE INTEGER, ZDATECREATED REAL, ZADDEDDATE REAL, ZMODIFICATIONDATE REAL, ZTRASHEDDATE REAL,
           ZWIDTH INTEGER, ZHEIGHT INTEGER, ZDURATION REAL, ZUNIFORMTYPEIDENTIFIER TEXT, ZFAVORITE INTEGER,
           ZHIDDEN INTEGER, ZTRASHEDSTATE INTEGER, ZADJUSTMENTSSTATE INTEGER, ZAVALANCHEUUID TEXT,
-          ZLATITUDE REAL, ZLONGITUDE REAL, ZACTIVELIBRARYSCOPEPARTICIPATIONSTATE INTEGER);
+          ZLATITUDE REAL, ZLONGITUDE REAL, ZACTIVELIBRARYSCOPEPARTICIPATIONSTATE INTEGER,
+          ZDEPTHTYPE INTEGER, ZHDRTYPE INTEGER, ZSPATIALTYPE INTEGER);
         CREATE TABLE ZADDITIONALASSETATTRIBUTES (Z_PK INTEGER PRIMARY KEY, ZASSETDESCRIPTION INTEGER,
           ZORIGINALFILENAME TEXT, ZTITLE TEXT, ZTIMEZONEOFFSET INTEGER, ZORIGINALFILESIZE INTEGER,
-          ZORIGINALWIDTH INTEGER, ZORIGINALHEIGHT INTEGER, ZORIGINALORIENTATION INTEGER);
+          ZORIGINALWIDTH INTEGER, ZORIGINALHEIGHT INTEGER, ZORIGINALORIENTATION INTEGER,
+          ZCAMERACAPTUREDEVICE INTEGER);
         CREATE TABLE ZASSETDESCRIPTION (Z_PK INTEGER PRIMARY KEY, ZLONGDESCRIPTION TEXT);
         CREATE TABLE ZEXTENDEDATTRIBUTES (Z_PK INTEGER PRIMARY KEY, ZCAMERAMAKE TEXT, ZCAMERAMODEL TEXT,
           ZLENSMODEL TEXT, ZISO INTEGER, ZAPERTURE REAL, ZSHUTTERSPEED REAL, ZFOCALLENGTH REAL,

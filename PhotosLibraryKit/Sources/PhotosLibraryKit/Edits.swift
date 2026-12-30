@@ -45,14 +45,11 @@ extension Edits {
 
         switch format {
         case "com.apple.photo":
-            let json = (try? (content as NSData).decompressed(using: .zlib) as Data) ?? content
-            let photo = (try? JSONSerialization.jsonObject(with: json)) as? Settings
-            let adjustments = photo?["adjustments"] as? [Settings]
-            isReadable = adjustments != nil
-            var items = (adjustments ?? []).compactMap(Self.item)
-            let isCropped = (adjustments ?? []).contains { $0["identifier"] as? String == "Crop" && Self.isOn($0) }
-            let orientation = (photo?["metadata"] as? Settings)?["orientation"] as? Int
-            if let rotation = Self.rotation(to: orientation, isCropped: isCropped, asset) { items.append(rotation) }
+            let photo = Self.photoEdits(content)
+            isReadable = photo != nil
+            var items = photo?.items ?? []
+            let isCropped = items.contains { $0.name == "Crop" && $0.isOn }
+            if let rotation = Self.rotation(to: photo?.orientation, isCropped: isCropped, asset) { items.append(rotation) }
             self.items = items
         case "com.apple.video.slomo":
             let slowMotion = Self.propertyList(content)?["slowMotion"] as? Settings
@@ -65,6 +62,22 @@ extension Edits {
             isReadable = false
             items = []
         }
+    }
+
+    /// The names of the edits that are switched on, and of the Live Photo effect, in one of Photos' own files. Nil when it can't be read.
+    static func namesInUse(at url: URL) -> Set<String>? {
+        guard let data = try? Data(contentsOf: url), let file = propertyList(data),
+              file["adjustmentFormatIdentifier"] as? String == "com.apple.photo",
+              let content = file["adjustmentData"] as? Data, let photo = photoEdits(content) else { return nil }
+        let used = photo.items.filter(\.isOn)
+        return Set(used.map(\.name) + used.filter { $0.name == "Live Photo Effect" }.compactMap(\.detail))
+    }
+
+    private static func photoEdits(_ content: Data) -> (items: [Item], orientation: Int?)? {
+        let json = (try? (content as NSData).decompressed(using: .zlib) as Data) ?? content
+        guard let photo = (try? JSONSerialization.jsonObject(with: json)) as? Settings,
+              let adjustments = photo["adjustments"] as? [Settings] else { return nil }
+        return (adjustments.compactMap(item), (photo["metadata"] as? Settings)?["orientation"] as? Int)
     }
 
     // MARK: - Items

@@ -35,6 +35,7 @@ extension Asset {
                 || caption?.localizedStandardContains(word) == true
                 || camera.name?.localizedStandardContains(word) == true
                 || kind.rawValue.localizedStandardContains(word)
+                || types.contains { $0.rawValue.localizedStandardContains(word) }
                 || (albums + keywords + people).contains { $0.localizedStandardContains(word) }
         }
     }
