@@ -66,6 +66,11 @@ public struct PhotosLibrary: Sendable, Equatable {
         return urls
     }
 
+    func editsURL(for asset: Asset) -> URL {
+        scopeURL(asset.source).appending(path: "resources/renders")
+            .appending(path: String(asset.id.prefix(1))).appending(path: asset.id + ".plist")
+    }
+
     /// Decodes the first of these images that exists, scaled down to fit.
     public static func decodeImage(_ urls: [URL], maxPixels: Int) -> CGImage? {
         let options = [

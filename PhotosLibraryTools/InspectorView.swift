@@ -41,6 +41,7 @@ private struct AssetInspector: View {
     let asset: Asset
     let library: PhotosLibrary
     @State private var preview: (id: Asset.ID, image: NSImage?)?
+    @State private var edits: (id: Asset.ID, value: Edits?)?
 
     var body: some View {
         Form {
@@ -64,6 +65,7 @@ private struct AssetInspector: View {
                 InfoRow("Status", asset.statusText)
                 InfoRow("Original", AssetColumn.onThisMac.text(asset))
             }
+            if asset.isEdited, let edits, edits.id == asset.id { editsSection(edits.value) }
             Section("Dates") {
                 InfoRow("Taken", asset.dateTaken?.formatted(date: .abbreviated, time: .standard))
                 InfoRow("Local Time", localTime)
@@ -99,9 +101,39 @@ private struct AssetInspector: View {
             }
         }
         .formStyle(.grouped)
+        // Watches the date too, so reloading the library picks up edits made in Photos.
+        .task(id: [asset.id, asset.dateModified?.description]) {
+            let value = await Task.detached(priority: .userInitiated) { [asset, library] in library.edits(for: asset) }.value
+            if !Task.isCancelled { edits = (asset.id, value) }
+        }
         .task(id: asset.id) {
             let image = await ImageLoader.preview(asset, in: library)
             if !Task.isCancelled { preview = (asset.id, image) }
+        }
+    }
+
+    private func editsSection(_ edits: Edits?) -> some View {
+        Section("Edits") {
+            if let edits {
+                ForEach(Array(edits.items.enumerated()), id: \.offset) { _, item in
+                    LabeledContent {
+                        Text(item.isOn ? "On" : "Off")
+                            .foregroundStyle(item.isOn ? .primary : .tertiary)
+                    } label: {
+                        Text(item.name)
+                        if let detail = item.detail { Text(detail) }
+                    }
+                }
+                if !edits.isReadable {
+                    Text("Saved in a format this app can’t read.").foregroundStyle(.secondary)
+                } else if edits.items.isEmpty {
+                    Text("Photos marks this item as edited but lists no edits.").foregroundStyle(.secondary)
+                }
+                InfoRow("Edited In", edits.editor.map { asset.isEditedByCamera ? "\($0) (automatic)" : $0 })
+                InfoRow("Edited On", edits.date?.formatted(date: .abbreviated, time: .shortened))
+            } else {
+                Text("The details aren’t on this Mac.").foregroundStyle(.secondary)
+            }
         }
     }
 

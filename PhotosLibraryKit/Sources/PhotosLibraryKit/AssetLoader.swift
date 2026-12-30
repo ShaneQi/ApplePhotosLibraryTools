@@ -57,6 +57,7 @@ private struct AssetLoader {
             exif["ZAPERTURE"], exif["ZSHUTTERSPEED"], exif["ZFOCALLENGTH"],                       // 33
             exif["ZFOCALLENGTHIN35MM"], hasShare ? "s.ZTITLE" : "NULL",                           // 36
             asset["ZACTIVELIBRARYSCOPEPARTICIPATIONSTATE"],                                       // 38
+            extra["ZORIGINALWIDTH"], extra["ZORIGINALHEIGHT"], extra["ZORIGINALORIENTATION"],     // 39
         ]
         var sql = "SELECT \(columns.joined(separator: ", ")) FROM ZASSET a"
         sql += " LEFT JOIN ZADDITIONALASSETATTRIBUTES x ON x.Z_PK = a.ZADDITIONALATTRIBUTES"
@@ -86,6 +87,11 @@ private struct AssetLoader {
                 coordinate = .init(latitude: latitude, longitude: longitude)
             }
 
+            var original: Asset.Original?
+            if let width = row.int(39), let height = row.int(40), let orientation = row.int(41) {
+                original = .init(width: width, height: height, orientation: orientation)
+            }
+
             let sharedAlbum = row.string(37).map { [$0] } ?? []
             assets.append(Asset(
                 id: id,
@@ -108,6 +114,8 @@ private struct AssetLoader {
                 isHidden: row.bool(23),
                 isTrashed: row.bool(24),
                 isEdited: row.bool(25),
+                isEditedByCamera: row.int(25) == 3, // 2 is an edit someone made
+                original: original,
                 isBurst: row.string(26) != nil,
                 coordinate: coordinate,
                 camera: .init(

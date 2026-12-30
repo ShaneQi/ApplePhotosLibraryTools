@@ -60,6 +60,13 @@ public final class Asset: Identifiable, Sendable {
         public let longitude: Double
     }
 
+    /// The original file's size and EXIF orientation, before any edits.
+    public struct Original: Sendable, Equatable {
+        public let width: Int
+        public let height: Int
+        public let orientation: Int
+    }
+
     public struct Camera: Sendable, Equatable {
         public var make: String?
         public var model: String?
@@ -101,6 +108,9 @@ public final class Asset: Identifiable, Sendable {
     public let isHidden: Bool
     public let isTrashed: Bool
     public let isEdited: Bool
+    /// The camera saved the edits itself, as for Portrait photos and slo-mo, and nobody changed them since.
+    public let isEditedByCamera: Bool
+    public let original: Original?
     public let isBurst: Bool
     public let coordinate: Coordinate?
     public let camera: Camera
@@ -114,8 +124,8 @@ public final class Asset: Identifiable, Sendable {
         id: String, filename: String, kind: Kind, source: Source, title: String?, caption: String?,
         dateTaken: Date?, dateAdded: Date?, dateModified: Date?, dateTrashed: Date?, timeZoneOffset: Int?,
         width: Int, height: Int, duration: Double?, fileSize: Int?, typeIdentifier: String?,
-        isFavorite: Bool, isHidden: Bool, isTrashed: Bool, isEdited: Bool, isBurst: Bool,
-        coordinate: Coordinate?, camera: Camera, albums: [String], keywords: [String], people: [String],
+        isFavorite: Bool, isHidden: Bool, isTrashed: Bool, isEdited: Bool, isEditedByCamera: Bool, original: Original?,
+        isBurst: Bool, coordinate: Coordinate?, camera: Camera, albums: [String], keywords: [String], people: [String],
         originalURL: URL?
     ) {
         self.id = id
@@ -138,6 +148,8 @@ public final class Asset: Identifiable, Sendable {
         self.isHidden = isHidden
         self.isTrashed = isTrashed
         self.isEdited = isEdited
+        self.isEditedByCamera = isEditedByCamera
+        self.original = original
         self.isBurst = isBurst
         self.coordinate = coordinate
         self.camera = camera

@@ -23,6 +23,14 @@ public enum DemoLibrary {
         public var hidden = false
         public var trashed = false
         public var edited = false
+        public var editedByCamera = false
+        /// The JSON Photos would save for the edits. Without it, an edited asset has no details.
+        public var edits: String?
+        public var editFormat = "com.apple.photo"
+        public var editor = "com.apple.mobileslideshow"
+        public var originalOrientation = 1
+        /// Defaults to the asset's own size.
+        public var originalSize: (width: Int, height: Int)?
         public var latitude = -180.0
         public var longitude = -180.0
         public var title: String?
@@ -89,12 +97,14 @@ public enum DemoLibrary {
                 \(number(asset.taken)), \(number(asset.taken.map { $0 + 3600 })), \(number(asset.taken.map { $0 + 7200 })),
                 \(asset.trashed ? number(asset.taken.map { $0 + 86400 }) : "NULL"),
                 \(asset.width), \(asset.height), \(asset.duration), \(text(asset.type)), \(flag(asset.favorite)),
-                \(flag(asset.hidden)), \(flag(asset.trashed)), \(asset.edited ? 2 : 0), NULL,
+                \(flag(asset.hidden)), \(flag(asset.trashed)), \(asset.editedByCamera ? 3 : asset.edited ? 2 : 0), NULL,
                 \(asset.latitude), \(asset.longitude), \(flag(asset.inSharedLibrary)))
                 """)
             try run("""
                 INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES (\(attributes), \(asset.caption == nil ? "NULL" : "\(pk)"),
-                \(text(asset.filename)), \(text(asset.title)), \(number(asset.timeZoneOffset)), \(number(asset.size)))
+                \(text(asset.filename)), \(text(asset.title)), \(number(asset.timeZoneOffset)), \(number(asset.size)),
+                \(asset.originalSize?.width ?? asset.width), \(asset.originalSize?.height ?? asset.height),
+                \(asset.originalOrientation))
                 """)
             if let caption = asset.caption {
                 try run("INSERT INTO ZASSETDESCRIPTION VALUES (\(pk), \(text(caption)))")
@@ -121,6 +131,19 @@ public enum DemoLibrary {
                 let folder = url.appending(path: scope + (asset.scope == 2 ? "data/" : "originals/") + directory)
                 try files.createDirectory(at: folder, withIntermediateDirectories: true)
                 try Data().write(to: folder.appending(path: stored))
+            }
+            if let edits = asset.edits {
+                let file: [String: Any] = [
+                    "adjustmentFormatIdentifier": asset.editFormat,
+                    "adjustmentFormatVersion": "1.0",
+                    "adjustmentEditorBundleID": asset.editor,
+                    "adjustmentTimestamp": Date(timeIntervalSinceReferenceDate: (asset.taken ?? 0) + 7200),
+                    "adjustmentData": try (Data(edits.utf8) as NSData).compressed(using: .zlib) as Data,
+                ]
+                let folder = url.appending(path: scope + "resources/renders/\(shard)")
+                try files.createDirectory(at: folder, withIntermediateDirectories: true)
+                try PropertyListSerialization.data(fromPropertyList: file, format: .binary, options: 0)
+                    .write(to: folder.appending(path: asset.uuid + ".plist"))
             }
             if withImages {
                 let derivatives = url.appending(path: scope + "resources/derivatives")
@@ -165,6 +188,7 @@ public enum DemoLibrary {
                 (asset.width, asset.height, asset.make, asset.model) = (1179, 2556, nil, nil)
             default: break
             }
+            if asset.edited { asset.edits = sampleEdits[i / 7 % sampleEdits.count] }
             switch i % 17 {
             case 4: (asset.scope, asset.sharedAlbum, asset.albums) = (2, "Family", [])
             case 8: (asset.scope, asset.albums) = (3, [])
@@ -175,6 +199,22 @@ public enum DemoLibrary {
             return asset
         }
     }
+
+    private static let sampleEdits = [
+        #"""
+        {"metadata": {"orientation": 6}, "adjustments": [
+          {"identifier": "SmartTone", "enabled": true, "settings": {"auto": true, "inputLight": 0.3, "offsetExposure": 0.4, "offsetShadows": 0.2}},
+          {"identifier": "SmartColor", "enabled": false, "settings": {"offsetSaturation": 0.5}},
+          {"identifier": "Crop", "enabled": true, "settings": {"straightenAngle": -1.52, "pitch": 0, "yaw": 0}},
+          {"identifier": "Effect", "enabled": true, "settings": {"effectName": "3DVividWarm", "effectIntensity": 0.8}}]}
+        """#,
+        #"""
+        {"metadata": {"orientation": 1}, "adjustments": [
+          {"identifier": "DepthEffect", "enabled": true, "settings": {"aperture": 4.5}}]}
+        """#,
+        #"{"metadata": {"orientation": 1}, "adjustments": []}"#,
+        nil,
+    ]
 
     private static func writeImage(_ seed: Int, _ size: CGSize, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -203,7 +243,8 @@ public enum DemoLibrary {
           ZHIDDEN INTEGER, ZTRASHEDSTATE INTEGER, ZADJUSTMENTSSTATE INTEGER, ZAVALANCHEUUID TEXT,
           ZLATITUDE REAL, ZLONGITUDE REAL, ZACTIVELIBRARYSCOPEPARTICIPATIONSTATE INTEGER);
         CREATE TABLE ZADDITIONALASSETATTRIBUTES (Z_PK INTEGER PRIMARY KEY, ZASSETDESCRIPTION INTEGER,
-          ZORIGINALFILENAME TEXT, ZTITLE TEXT, ZTIMEZONEOFFSET INTEGER, ZORIGINALFILESIZE INTEGER);
+          ZORIGINALFILENAME TEXT, ZTITLE TEXT, ZTIMEZONEOFFSET INTEGER, ZORIGINALFILESIZE INTEGER,
+          ZORIGINALWIDTH INTEGER, ZORIGINALHEIGHT INTEGER, ZORIGINALORIENTATION INTEGER);
         CREATE TABLE ZASSETDESCRIPTION (Z_PK INTEGER PRIMARY KEY, ZLONGDESCRIPTION TEXT);
         CREATE TABLE ZEXTENDEDATTRIBUTES (Z_PK INTEGER PRIMARY KEY, ZCAMERAMAKE TEXT, ZCAMERAMODEL TEXT,
           ZLENSMODEL TEXT, ZISO INTEGER, ZAPERTURE REAL, ZSHUTTERSPEED REAL, ZFOCALLENGTH REAL,

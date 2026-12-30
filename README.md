@@ -35,7 +35,8 @@ run the copied command in a terminal.
   tests with `swift test`.
 
 Apple doesn't document the database and changes it between releases. `AssetLoader.swift` treats columns
-as optional where it can and finds the numbered join tables by pattern. It was written against macOS 26.
+as optional where it can and finds the numbered join tables by pattern. `Edits.swift` reads the files
+Photos saves edits in, which are undocumented too. It was written against macOS 26.
 
 ## Demo library
 
