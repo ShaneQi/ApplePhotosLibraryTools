@@ -22,6 +22,8 @@ targets:
     dependencies:
       - package: PhotosLibraryKit
         product: PhotosLibraryKit
+      - package: PhotosLibraryKit
+        product: LibraryMCP
     settings:
       base:
         PRODUCT_NAME: PhotosLibraryTools

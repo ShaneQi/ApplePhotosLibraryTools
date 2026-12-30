@@ -17,10 +17,22 @@ xcodegen && open PhotosLibraryTools.xcodeproj
 The app opens `~/Pictures/Photos Library.photoslibrary` by default; use File > Open Library… for another.
 If macOS denies access, allow the app under System Settings > Privacy & Security > Full Disk Access.
 
+## MCP server
+
+While the app is running, AI tools can query the library through an MCP server at
+`http://127.0.0.1:8717/mcp`. To add it to Claude Code, choose MCP Server > Copy Claude Code Command and
+run the copied command in a terminal.
+
+- It is read-only, and only reachable from this Mac with the access token in the copied command.
+- Tools: `get_library_summary`, `search_items`, `get_item`, `get_item_image`, `list_names` and
+  `get_selection` (what is selected in the app).
+- Hidden items are never exposed.
+
 ## Layout
 
 - `PhotosLibraryTools/`: the app.
-- `PhotosLibraryKit/`: Swift package that reads the library. Run its tests with `swift test`.
+- `PhotosLibraryKit/`: Swift package that reads the library, and the MCP server (`LibraryMCP`). Run its
+  tests with `swift test`.
 
 Apple doesn't document the database and changes it between releases. `AssetLoader.swift` treats columns
 as optional where it can and finds the numbered join tables by pattern. It was written against macOS 26.

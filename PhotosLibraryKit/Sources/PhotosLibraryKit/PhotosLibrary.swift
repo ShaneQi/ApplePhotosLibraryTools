@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 
 /// A `.photoslibrary` package on disk. Nothing here writes to it.
 public struct PhotosLibrary: Sendable, Equatable {
@@ -63,6 +64,20 @@ public struct PhotosLibrary: Sendable, Equatable {
         if !asset.kind.isVideo, let original = asset.originalURL { urls.append(original) }
         urls.append(thumbnailURL(for: asset))
         return urls
+    }
+
+    /// Decodes the first of these images that exists, scaled down to fit.
+    public static func decodeImage(_ urls: [URL], maxPixels: Int) -> CGImage? {
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ] as CFDictionary
+        for url in urls {
+            if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) { return image }
+        }
+        return nil
     }
 
     private func derivative(_ folder: String?, _ suffix: String, _ asset: Asset) -> URL {

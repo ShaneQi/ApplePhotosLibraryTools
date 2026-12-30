@@ -1,4 +1,5 @@
 import AppKit
+import LibraryMCP
 import PhotosLibraryKit
 import UniformTypeIdentifiers
 
@@ -45,6 +46,21 @@ final class LibraryModel {
         selection.isEmpty ? [] : visible.filter { selection.contains($0.id) }
     }
 
+    /// What the MCP server may read. During a reload, that is still the previous list.
+    func snapshot() throws -> LibrarySnapshot {
+        if case .failed(let error) = state {
+            throw ToolError("The app can't read the Photos library: \(error.localizedDescription)")
+        }
+        guard !assets.isEmpty || !isLoading else {
+            throw ToolError("The app is still reading the Photos library. Try again in a few seconds.")
+        }
+        return LibrarySnapshot(library: library, assets: assets, selection: selection)
+    }
+
+    private var isLoading: Bool {
+        if case .loading = state { true } else { false }
+    }
+
     func load() {
         loadTask?.cancel()
         refreshTask?.cancel()
@@ -81,6 +97,8 @@ final class LibraryModel {
         UserDefaults.standard.set(url.path(percentEncoded: false), forKey: Self.pathKey)
         library = PhotosLibrary(url: url)
         selection = []
+        assets = []
+        totalCount = 0
         load()
     }
 
@@ -103,32 +121,6 @@ final class LibraryModel {
     }
 }
 
-enum AssetFilter: String, CaseIterable, Identifiable {
-    case library = "Library"
-    case personalLibrary = "Personal Library"
-    case sharedLibrary = "Shared Library"
-    case everything = "Everything"
-    case sharedAlbums = "Shared Albums"
-    case sharedWithYou = "Shared with You"
-    case hidden = "Hidden"
-    case recentlyDeleted = "Recently Deleted"
-
-    var id: Self { self }
-
-    nonisolated func includes(_ asset: Asset) -> Bool {
-        switch self {
-        case .everything: true
-        case .library: asset.source.isLibrary && !asset.isHidden && !asset.isTrashed
-        case .personalLibrary: asset.source == .personalLibrary && !asset.isHidden && !asset.isTrashed
-        case .sharedLibrary: asset.source == .sharedLibrary && !asset.isHidden && !asset.isTrashed
-        case .sharedAlbums: asset.source == .sharedAlbum
-        case .sharedWithYou: asset.source == .sharedWithYou
-        case .hidden: asset.isHidden
-        case .recentlyDeleted: asset.isTrashed
-        }
-    }
-}
-
 struct AssetSortOrder: Equatable, Sendable {
     var column: AssetColumn
     var ascending: Bool
@@ -142,19 +134,5 @@ struct AssetSortOrder: Equatable, Sendable {
     func save() {
         UserDefaults.standard.set(column.rawValue, forKey: "sortColumn")
         UserDefaults.standard.set(ascending, forKey: "sortAscending")
-    }
-}
-
-private extension Asset {
-    /// Every word must appear somewhere in the asset's text.
-    func matches(_ search: String) -> Bool {
-        search.split(whereSeparator: \.isWhitespace).allSatisfy { word in
-            filename.localizedStandardContains(word)
-                || title?.localizedStandardContains(word) == true
-                || caption?.localizedStandardContains(word) == true
-                || camera.name?.localizedStandardContains(word) == true
-                || kind.rawValue.localizedStandardContains(word)
-                || (albums + keywords + people).contains { $0.localizedStandardContains(word) }
-        }
     }
 }

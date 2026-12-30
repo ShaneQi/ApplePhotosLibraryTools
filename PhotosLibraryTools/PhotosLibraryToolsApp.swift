@@ -2,7 +2,14 @@ import SwiftUI
 
 @main
 struct PhotosLibraryToolsApp: App {
-    @State private var model = LibraryModel()
+    @State private var model: LibraryModel
+    @State private var server: MCPController
+
+    init() {
+        let model = LibraryModel()
+        _model = State(initialValue: model)
+        _server = State(initialValue: MCPController(model: model))
+    }
 
     var body: some Scene {
         Window("Photos Library Tools", id: "main") {
@@ -17,6 +24,7 @@ struct PhotosLibraryToolsApp: App {
                     .keyboardShortcut("r")
             }
             InspectorCommands()
+            CommandMenu("MCP Server") { MCPMenu(server: server) }
         }
     }
 }

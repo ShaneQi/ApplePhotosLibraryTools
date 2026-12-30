@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 import PhotosLibraryKit
 
 /// Decodes local images off the main thread. Never downloads anything.
@@ -26,17 +25,8 @@ enum ImageLoader {
     }
 
     private static func load(_ urls: [URL], maxPixels: Int) async -> NSImage? {
-        let decoded = await Task.detached(priority: .userInitiated) { () -> CGImage? in
-            let options = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
-            ] as CFDictionary
-            for url in urls {
-                if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                   let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) { return image }
-            }
-            return nil
+        let decoded = await Task.detached(priority: .userInitiated) {
+            PhotosLibrary.decodeImage(urls, maxPixels: maxPixels)
         }.value
         return decoded.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
     }
