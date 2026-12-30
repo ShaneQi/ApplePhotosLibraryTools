@@ -1,0 +1,48 @@
+# Generates PhotosLibraryTools.xcodeproj. Run `xcodegen` after changing this file.
+name: PhotosLibraryTools
+options:
+  bundleIdPrefix: com.shaneqi
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  PhotosLibraryKit:
+    path: PhotosLibraryKit
+targets:
+  PhotosLibraryTools:
+    type: application
+    platform: macOS
+    sources:
+      - path: PhotosLibraryTools
+    dependencies:
+      - package: PhotosLibraryKit
+        product: PhotosLibraryKit
+    settings:
+      base:
+        PRODUCT_NAME: PhotosLibraryTools
+        PRODUCT_BUNDLE_IDENTIFIER: com.shaneqi.PhotosLibraryTools
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Photos Library Tools
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.photography
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Photos Library Tools lists the photos and videos in your Photos library.
+        # Sign to run locally (ad-hoc), no Apple developer team needed.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        # Not sandboxed, so it can read the library package directly.
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+schemes:
+  PhotosLibraryTools:
+    build:
+      targets:
+        PhotosLibraryTools: all
+    run:
+      config: Debug
+    archive:
+      config: Release

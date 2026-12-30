@@ -1,0 +1,86 @@
+import PhotosLibraryKit
+import SwiftUI
+
+struct ContentView: View {
+    @Bindable var model: LibraryModel
+    @SceneStorage("showsInspector") private var showsInspector = true
+
+    var body: some View {
+        content
+            .frame(minWidth: 500, minHeight: 300)
+            .inspector(isPresented: $showsInspector) {
+                InspectorView(assets: model.selectedAssets, library: model.library)
+                    .inspectorColumnWidth(min: 240, ideal: 300, max: 480)
+            }
+            .navigationTitle(model.library.url.deletingPathExtension().lastPathComponent)
+            .navigationSubtitle(subtitle)
+            .searchable(text: $model.searchText, prompt: "Name, album, person, keyword…")
+            .toolbar {
+                ToolbarItem {
+                    Picker("Show", selection: $model.filter) {
+                        ForEach(AssetFilter.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .help("Choose which items to list")
+                }
+                ToolbarItem {
+                    Button("Reload", systemImage: "arrow.clockwise") { model.load() }
+                        .help("Read the library again")
+                }
+                ToolbarItem {
+                    Button("Info", systemImage: "info.circle") { showsInspector.toggle() }
+                        .help("Show or hide info about the selected items")
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.state {
+        case .failed(let error):
+            failure(error)
+        case .loading where model.totalCount == 0:
+            ProgressView("Reading library…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .loading, .loaded:
+            AssetTable(assets: model.visible, revision: model.revision, library: model.library,
+                       selection: $model.selection, sort: $model.sort)
+                .overlay {
+                    if model.visible.isEmpty {
+                        ContentUnavailableView("Nothing to Show", systemImage: "photo.on.rectangle",
+                                               description: Text("No items match the current filter and search."))
+                    }
+                }
+        }
+    }
+
+    private var subtitle: String {
+        switch model.state {
+        case .failed: return ""
+        case .loading: return "Reading…"
+        case .loaded:
+            let shown = model.visible.count
+            let count = shown == model.totalCount
+                ? "\(shown.formatted()) items" : "\(shown.formatted()) of \(model.totalCount.formatted()) items"
+            return model.selection.isEmpty ? count : "\(model.selection.count.formatted()) selected, \(count)"
+        }
+    }
+
+    private func failure(_ error: any Error) -> some View {
+        let isDenied = error as? PhotosLibrary.OpenError == .accessDenied
+        return ContentUnavailableView {
+            Label("Can’t Open Library", systemImage: isDenied ? "lock" : "exclamationmark.triangle")
+        } description: {
+            Text(error.localizedDescription)
+            if isDenied {
+                Text("In System Settings, allow Photos Library Tools under Privacy & Security > Full Disk Access, then try again.")
+            }
+        } actions: {
+            if isDenied {
+                Button("Open System Settings") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
+                }
+            }
+            Button("Try Again") { model.load() }
+            Button("Choose Library…") { model.chooseLibrary() }
+        }
+    }
+}

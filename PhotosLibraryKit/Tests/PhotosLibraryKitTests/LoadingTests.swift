@@ -1,0 +1,146 @@
+import DemoLibrary
+import Foundation
+import SQLite3
+import Testing
+@testable import PhotosLibraryKit
+
+private func withLibrary(
+    _ assets: [DemoLibrary.DemoAsset], _ body: (PhotosLibrary) throws -> Void
+) throws {
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).photoslibrary")
+    defer { try? FileManager.default.removeItem(at: url) }
+    try DemoLibrary.create(at: url, assets: assets)
+    try body(PhotosLibrary(url: url))
+}
+
+private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrary.DemoAsset {
+    var asset = DemoLibrary.DemoAsset()
+    change(&asset)
+    return asset
+}
+
+@Test func readsMetadataAndRelationships() throws {
+    let input = demo {
+        $0.filename = "It's.HEIC"
+        $0.taken = 12_345
+        $0.title = "Title"
+        $0.caption = "Caption"
+        $0.make = "Apple"
+        $0.model = "iPhone 15"
+        $0.albums = ["B", "A"]
+        $0.keywords = ["k"]
+        $0.people = ["Ada", "Ada"]
+        $0.latitude = 1.5
+        $0.longitude = -2.5
+    }
+    // The first asset makes keys differ between tables.
+    try withLibrary([demo { $0.keywords = ["other"] }, input]) { library in
+        let asset = try #require(try library.loadAssets().first { $0.id == input.uuid })
+        #expect(asset.filename == "It's.HEIC")
+        #expect(asset.dateTaken == Date(timeIntervalSinceReferenceDate: 12_345))
+        #expect(asset.title == "Title")
+        #expect(asset.caption == "Caption")
+        #expect(asset.camera.name == "Apple iPhone 15")
+        #expect(asset.albums == ["A", "B"])
+        #expect(asset.keywords == ["k"])
+        #expect(asset.people == ["Ada"])
+        #expect(asset.coordinate == .init(latitude: 1.5, longitude: -2.5))
+        #expect(asset.originalURL != nil)
+    }
+}
+
+@Test func listsHiddenTrashedAndSharedAssets() throws {
+    try withLibrary([
+        demo { $0.hidden = true },
+        demo { $0.trashed = true },
+        demo { $0.scope = 2; $0.sharedAlbum = "Family" },
+        demo { $0.scope = 3 },
+    ]) { library in
+        let assets = try library.loadAssets()
+        #expect(assets.count == 4)
+        #expect(assets.contains { $0.isHidden })
+        #expect(assets.contains { $0.isTrashed && $0.dateTrashed != nil })
+        let shared = try #require(assets.first { $0.source == .sharedAlbum })
+        #expect(shared.albums == ["Family"])
+        #expect(shared.originalURL != nil)
+        #expect(assets.contains { $0.source == .sharedWithYou && $0.originalURL != nil })
+    }
+}
+
+@Test func treatsPlaceholdersAsMissing() throws {
+    try withLibrary([demo { $0.size = 0; $0.hasOriginal = false }]) { library in
+        let asset = try #require(try library.loadAssets().first)
+        #expect(asset.coordinate == nil)
+        #expect(asset.fileSize == nil)
+        #expect(asset.duration == nil)
+        #expect(asset.originalURL == nil)
+    }
+}
+
+@Test func toleratesMissingTablesAndColumns() throws {
+    try withLibrary([demo { $0.make = "Apple"; $0.keywords = ["k"] }]) { library in
+        var db: OpaquePointer?
+        sqlite3_open(library.databaseURL.path(percentEncoded: false), &db)
+        for sql in ["DROP TABLE ZEXTENDEDATTRIBUTES", "DROP TABLE Z_1KEYWORDS", "DROP TABLE ZSHARE",
+                    "ALTER TABLE ZASSET DROP COLUMN ZDURATION",
+                    "ALTER TABLE ZDETECTEDFACE RENAME COLUMN ZASSETFORFACE TO ZASSET"] {
+            #expect(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        sqlite3_close(db)
+        let assets = try library.loadAssets()
+        #expect(assets.count == 1)
+        #expect(assets.first?.camera.name == nil)
+    }
+}
+
+@Test func reportsNonLibraries() throws {
+    let library = PhotosLibrary(url: URL(filePath: "/nonexistent.photoslibrary"))
+    #expect(throws: PhotosLibrary.OpenError.notALibrary) { try library.loadAssets() }
+}
+
+@Test func reportsDeniedAccess() throws {
+    try withLibrary([demo { _ in }]) { library in
+        let folder = library.url.appending(path: "database").path(percentEncoded: false)
+        chmod(folder, 0)
+        defer { chmod(folder, 0o755) }
+        #expect(throws: PhotosLibrary.OpenError.accessDenied) { try library.loadAssets() }
+    }
+}
+
+@Test func sortsNaturallyWithMissingValuesLast() throws {
+    try withLibrary([
+        demo { $0.filename = "IMG_10.HEIC"; $0.size = 5 },
+        demo { $0.filename = "IMG_9.HEIC"; $0.size = nil },
+        demo { $0.filename = "img_2.HEIC"; $0.size = 7 },
+    ]) { library in
+        let assets = try library.loadAssets()
+        #expect(assets.sorted(ascending: true) { .text($0.filename) }.map(\.filename)
+            == ["img_2.HEIC", "IMG_9.HEIC", "IMG_10.HEIC"])
+        let size: (Asset) -> SortKey = { .number($0.fileSize.map(Double.init)) }
+        #expect(assets.sorted(ascending: true, by: size).map(\.fileSize) == [5, 7, nil])
+        #expect(assets.sorted(ascending: false, by: size).map(\.fileSize) == [7, 5, nil])
+    }
+}
+
+/// Opt-in check against a real library. Prints counts and timings only:
+/// `PHOTOS_LIBRARY="$HOME/Pictures/Photos Library.photoslibrary" swift test -c release --filter realLibrary`
+@Test(.enabled(if: ProcessInfo.processInfo.environment["PHOTOS_LIBRARY"] != nil))
+func realLibrary() throws {
+    let library = PhotosLibrary(url: URL(filePath: ProcessInfo.processInfo.environment["PHOTOS_LIBRARY"]!))
+    let clock = ContinuousClock()
+    var assets: [Asset] = []
+    let load = try clock.measure { assets = try library.loadAssets() }
+    let sort = clock.measure { _ = assets.sorted(ascending: true) { .text($0.filename) } }
+    let thumbnails = assets.filter {
+        FileManager.default.fileExists(atPath: library.thumbnailURL(for: $0).path(percentEncoded: false))
+    }.count
+    print("""
+        assets \(assets.count), load \(load), sort by name \(sort), thumbnails \(thumbnails), \
+        originals here \(assets.count { $0.originalURL != nil }), in albums \(assets.count { !$0.albums.isEmpty }), \
+        with people \(assets.count { !$0.people.isEmpty }), with keywords \(assets.count { !$0.keywords.isEmpty }), \
+        with camera \(assets.count { $0.camera.name != nil }), with location \(assets.count { $0.coordinate != nil })
+        """)
+    for source in Asset.Source.allCases { print(source.rawValue, assets.count { $0.source == source }) }
+    #expect(!assets.isEmpty)
+    #expect(Set(assets.map(\.id)).count == assets.count)
+}

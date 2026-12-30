@@ -1,0 +1,146 @@
+import Foundation
+
+/// One photo or video. Immutable, and a class so that large lists are cheap to sort and filter.
+public final class Asset: Identifiable, Sendable {
+    public enum Kind: String, Sendable, CaseIterable {
+        case photo = "Photo"
+        case livePhoto = "Live Photo"
+        case panorama = "Panorama"
+        case screenshot = "Screenshot"
+        case video = "Video"
+        case sloMo = "Slo-mo"
+        case timeLapse = "Time-lapse"
+        case screenRecording = "Screen Recording"
+        case other = "Other"
+
+        public var isVideo: Bool {
+            switch self {
+            case .video, .sloMo, .timeLapse, .screenRecording: true
+            default: false
+            }
+        }
+
+        init(kind: Int, subtype: Int, isScreenshot: Bool) {
+            switch (kind, subtype) {
+            case (0, 1): self = .panorama
+            case (0, 2): self = .livePhoto
+            case (0, 10): self = .screenshot
+            case (0, _): self = isScreenshot ? .screenshot : .photo
+            case (1, 101): self = .sloMo
+            case (1, 102): self = .timeLapse
+            case (1, 103): self = .screenRecording
+            case (1, _): self = .video
+            default: self = .other
+            }
+        }
+    }
+
+    /// Where in Photos the asset belongs.
+    public enum Source: String, Sendable, CaseIterable {
+        case library = "Library"
+        case sharedAlbum = "Shared Album"
+        case sharedWithYou = "Shared with You"
+
+        init(bundleScope: Int) {
+            switch bundleScope {
+            case 1, 2: self = .sharedAlbum
+            case 3: self = .sharedWithYou
+            default: self = .library
+            }
+        }
+    }
+
+    public struct Coordinate: Sendable, Equatable {
+        public let latitude: Double
+        public let longitude: Double
+    }
+
+    public struct Camera: Sendable, Equatable {
+        public var make: String?
+        public var model: String?
+        public var lens: String?
+        public var iso: Int?
+        public var aperture: Double?
+        public var shutterSpeed: Double?
+        public var focalLength: Double?
+        public var focalLength35mm: Int?
+
+        public var isEmpty: Bool { self == Camera() }
+
+        /// "Apple iPhone 15", without repeating a make the model already includes.
+        public var name: String? {
+            guard let model else { return make }
+            guard let make, !model.localizedCaseInsensitiveContains(make) else { return model }
+            return "\(make) \(model)"
+        }
+    }
+
+    public let id: String
+    public let filename: String
+    public let kind: Kind
+    public let source: Source
+    public let title: String?
+    public let caption: String?
+    public let dateTaken: Date?
+    public let dateAdded: Date?
+    public let dateModified: Date?
+    public let dateTrashed: Date?
+    /// Seconds from GMT where the asset was taken.
+    public let timeZoneOffset: Int?
+    public let width: Int
+    public let height: Int
+    public let duration: Double?
+    public let fileSize: Int?
+    public let typeIdentifier: String?
+    public let isFavorite: Bool
+    public let isHidden: Bool
+    public let isTrashed: Bool
+    public let isEdited: Bool
+    public let isBurst: Bool
+    public let coordinate: Coordinate?
+    public let camera: Camera
+    public let albums: [String]
+    public let keywords: [String]
+    public let people: [String]
+    /// The original file, when it is on this Mac rather than only in iCloud.
+    public let originalURL: URL?
+
+    init(
+        id: String, filename: String, kind: Kind, source: Source, title: String?, caption: String?,
+        dateTaken: Date?, dateAdded: Date?, dateModified: Date?, dateTrashed: Date?, timeZoneOffset: Int?,
+        width: Int, height: Int, duration: Double?, fileSize: Int?, typeIdentifier: String?,
+        isFavorite: Bool, isHidden: Bool, isTrashed: Bool, isEdited: Bool, isBurst: Bool,
+        coordinate: Coordinate?, camera: Camera, albums: [String], keywords: [String], people: [String],
+        originalURL: URL?
+    ) {
+        self.id = id
+        self.filename = filename
+        self.kind = kind
+        self.source = source
+        self.title = title
+        self.caption = caption
+        self.dateTaken = dateTaken
+        self.dateAdded = dateAdded
+        self.dateModified = dateModified
+        self.dateTrashed = dateTrashed
+        self.timeZoneOffset = timeZoneOffset
+        self.width = width
+        self.height = height
+        self.duration = duration
+        self.fileSize = fileSize
+        self.typeIdentifier = typeIdentifier
+        self.isFavorite = isFavorite
+        self.isHidden = isHidden
+        self.isTrashed = isTrashed
+        self.isEdited = isEdited
+        self.isBurst = isBurst
+        self.coordinate = coordinate
+        self.camera = camera
+        self.albums = albums
+        self.keywords = keywords
+        self.people = people
+        self.originalURL = originalURL
+    }
+
+    public var pixelCount: Int { width * height }
+}
