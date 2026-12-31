@@ -14,13 +14,8 @@ struct AssetGrid: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let layout = NSCollectionViewFlowLayout()
-        layout.minimumInteritemSpacing = 8
-        layout.minimumLineSpacing = 8
-        layout.sectionInset = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
-
         let grid = QuickLookCollectionView()
-        grid.collectionViewLayout = layout
+        grid.collectionViewLayout = FillingGridLayout()
         grid.isSelectable = true
         grid.allowsMultipleSelection = true
         grid.allowsEmptySelection = true
@@ -69,8 +64,7 @@ struct AssetGrid: NSViewRepresentable {
             if shownTileSize != new.tileSize {
                 let anchor = isFirst ? nil : anchorItem(in: grid)
                 shownTileSize = new.tileSize
-                (grid.collectionViewLayout as? NSCollectionViewFlowLayout)?.itemSize = NSSize(
-                    width: new.tileSize, height: new.tileSize + AssetGridItem.captionHeight)
+                (grid.collectionViewLayout as? FillingGridLayout)?.tileSize = new.tileSize
                 for case let item as AssetGridItem in grid.visibleItems() { item.load(tileSize: new.tileSize) }
                 if let anchor {
                     grid.layoutSubtreeIfNeeded()
@@ -134,12 +128,42 @@ struct AssetGrid: NSViewRepresentable {
     }
 }
 
+/// Tiles as in review mode: at least as wide as asked, and stretched so that each row is full.
+private final class FillingGridLayout: NSCollectionViewFlowLayout {
+    private static let spacing = 12.0
+    var tileSize = 160.0 { didSet { if tileSize != oldValue { invalidateLayout() } } }
+
+    override init() {
+        super.init()
+        minimumInteritemSpacing = Self.spacing
+        minimumLineSpacing = Self.spacing
+        sectionInset = NSEdgeInsets(top: Self.spacing, left: Self.spacing, bottom: Self.spacing, right: Self.spacing)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func prepare() {
+        if let width = collectionView?.bounds.width, width > 0 {
+            let columns = max(1, ((width - Self.spacing) / (tileSize + Self.spacing)).rounded(.down))
+            // Rounded down, or the last tile of a row might not fit.
+            let tile = ((width - Self.spacing) / columns - Self.spacing).rounded(.down)
+            let size = NSSize(width: max(1, tile), height: tileSize)
+            if itemSize != size { itemSize = size }
+        }
+        super.prepare()
+    }
+
+    override func shouldInvalidateLayout(forBoundsChange newBounds: NSRect) -> Bool {
+        newBounds.width != collectionView?.bounds.width || super.shouldInvalidateLayout(forBoundsChange: newBounds)
+    }
+}
+
 private final class AssetGridItem: NSCollectionViewItem {
     static let identifier = NSUserInterfaceItemIdentifier("AssetGridItem")
-    static let captionHeight = 22.0
 
+    private let tile = TileView()
     private let picture = NSImageView()
-    private let caption = NSTextField(labelWithString: "")
     private let duration = NSTextField(labelWithString: "")
     private var asset: Asset?
     private var library: PhotosLibrary?
@@ -147,9 +171,9 @@ private final class AssetGridItem: NSCollectionViewItem {
     private var task: Task<Void, Never>?
 
     override func loadView() {
-        view = NSView()
-        view.wantsLayer = true
-        view.layer?.cornerRadius = 8
+        view = tile
+        tile.setAccessibilityElement(true)
+        tile.setAccessibilityRole(.image)
 
         picture.imageScaling = .scaleProportionallyUpOrDown
         picture.setAccessibilityElement(false)
@@ -158,17 +182,13 @@ private final class AssetGridItem: NSCollectionViewItem {
             picture.setContentCompressionResistancePriority(.init(1), for: axis)
             picture.setContentHuggingPriority(.init(1), for: axis)
         }
-        caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        caption.alignment = .center
-        caption.lineBreakMode = .byTruncatingMiddle
-        caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         duration.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
         duration.textColor = .white
         duration.wantsLayer = true
         duration.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
         duration.layer?.cornerRadius = 4
 
-        for subview in [picture, caption, duration] {
+        for subview in [picture, duration] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
@@ -176,10 +196,7 @@ private final class AssetGridItem: NSCollectionViewItem {
             picture.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
             picture.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
             picture.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6),
-            picture.bottomAnchor.constraint(equalTo: caption.topAnchor, constant: -4),
-            caption.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
-            caption.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6),
-            caption.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4),
+            picture.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -6),
             duration.trailingAnchor.constraint(equalTo: picture.trailingAnchor, constant: -4),
             duration.bottomAnchor.constraint(equalTo: picture.bottomAnchor, constant: -4),
         ])
@@ -190,8 +207,7 @@ private final class AssetGridItem: NSCollectionViewItem {
 
     private func showHighlight() {
         let isOn = highlightState == .forSelection || (isSelected && highlightState != .forDeselection)
-        view.layer?.backgroundColor = isOn ? NSColor.controlAccentColor.cgColor : nil
-        caption.textColor = isOn ? .white : .labelColor
+        tile.isHighlighted = isOn
     }
 
     override func prepareForReuse() {
@@ -205,7 +221,7 @@ private final class AssetGridItem: NSCollectionViewItem {
     func show(_ asset: Asset, library: PhotosLibrary, tileSize: Double) {
         self.asset = asset
         self.library = library
-        caption.stringValue = asset.filename
+        tile.setAccessibilityLabel(asset.filename)
         view.toolTip = asset.filename
         duration.stringValue = asset.kind.isVideo ? (asset.durationText ?? "Video") : ""
         duration.isHidden = !asset.kind.isVideo
@@ -231,5 +247,28 @@ private final class AssetGridItem: NSCollectionViewItem {
             guard !Task.isCancelled, let self, self.asset?.id == asset.id else { return }
             if let image { self.picture.image = image }
         }
+    }
+}
+
+/// Draws the background and the selection, in the system's current colors.
+private final class TileView: NSView {
+    var isHighlighted = false { didSet { if isHighlighted != oldValue { needsDisplay = true } } }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 8
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func updateLayer() {
+        let background = isHighlighted ? NSColor.controlAccentColor.withAlphaComponent(0.35) : .quaternarySystemFill
+        layer?.backgroundColor = background.cgColor
+        layer?.borderColor = NSColor.controlAccentColor.cgColor
+        layer?.borderWidth = isHighlighted ? 3 : 0
     }
 }

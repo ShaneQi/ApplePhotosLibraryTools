@@ -124,6 +124,13 @@ final class QuickLookCollectionView: NSCollectionView {
         selection: { [weak self] in self?.selectionIndexPaths.map(\.item).sorted() ?? [] },
         frame: { [weak self] in self?.layoutAttributesForItem(at: IndexPath(item: $0, section: 0))?.frame })
 
+    /// The layout asks for the width while it is still changing, so let it ask again afterwards.
+    override func setFrameSize(_ newSize: NSSize) {
+        let isNewWidth = newSize.width != frame.width
+        super.setFrameSize(newSize)
+        if isNewWidth { collectionViewLayout?.invalidateLayout() }
+    }
+
     /// Where a range starts: the item last clicked without Shift.
     private var anchor: Int?
 
