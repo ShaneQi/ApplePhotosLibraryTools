@@ -19,7 +19,7 @@ If macOS denies access, allow the app under System Settings > Privacy & Security
 
 ## Viewing items
 
-Press Space in the list or grid to fill the window with the selected item, and Space or Escape to go back. The
+Press Space or double-click in the list or grid to fill the window with the selected item, and Space or Escape to go back. The
 arrow keys go through the list, or through the selected items if there are several. A photo that is only in
 iCloud is downloaded and then shown in full. A video plays with Return, and downloads first if needed.
 

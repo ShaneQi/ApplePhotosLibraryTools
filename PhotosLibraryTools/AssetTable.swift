@@ -10,7 +10,7 @@ struct AssetTable: NSViewRepresentable {
     let library: PhotosLibrary
     @Binding var selection: Set<Asset.ID>
     @Binding var sort: AssetSortOrder
-    /// The space bar.
+    /// The space bar or a double-click.
     let onOpen: () -> Void
     /// Right-clicking, once the item is selected.
     let onMenu: () -> NSMenu?
@@ -43,8 +43,10 @@ struct AssetTable: NSViewRepresentable {
         placeNewColumns(in: table)
         // After autosave, which restores its own sort order: the model's is the one in effect.
         table.sortDescriptors = [NSSortDescriptor(key: sort.column.rawValue, ascending: sort.ascending)]
-        table.onSpace = { [weak coordinator = context.coordinator] in coordinator?.open() }
+        table.onOpen = { [weak coordinator = context.coordinator] in coordinator?.open() }
         table.onMenu = { [weak coordinator = context.coordinator] in coordinator?.menu() }
+        table.target = context.coordinator
+        table.doubleAction = #selector(Coordinator.doubleClicked)
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
 
@@ -122,6 +124,11 @@ struct AssetTable: NSViewRepresentable {
         }
 
         func open() { parent.onOpen() }
+
+        @objc func doubleClicked() {
+            // Not for the column headers or the empty space below the rows.
+            if let table, table.clickedRow >= 0 { open() }
+        }
 
         func menu() -> NSMenu? { parent.onMenu() }
 

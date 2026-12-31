@@ -13,14 +13,15 @@ extension NSView {
     }
 }
 
-/// Reports the space bar and right-clicks.
+/// Reports the space bar, double-clicks and right-clicks.
 final class AssetTableView: NSTableView {
-    var onSpace: (() -> Void)?
+    /// The space bar or a double-click.
+    var onOpen: (() -> Void)?
     /// Makes the menu for the selected items.
     var onMenu: (() -> NSMenu?)?
 
     override func keyDown(with event: NSEvent) {
-        if !event.isPlainSpace { super.keyDown(with: event) } else if !event.isARepeat { onSpace?() }
+        if !event.isPlainSpace { super.keyDown(with: event) } else if !event.isARepeat { onOpen?() }
     }
 
     /// Selects the item first if it isn't yet, as Photos does.
@@ -33,10 +34,11 @@ final class AssetTableView: NSTableView {
     }
 }
 
-/// Selects ranges with Shift, moves across rows with the arrow keys, and reports the space bar
-/// and right-clicks.
+/// Selects ranges with Shift, moves across rows with the arrow keys, and reports the space bar,
+/// double-clicks and right-clicks.
 final class AssetCollectionView: NSCollectionView {
-    var onSpace: (() -> Void)?
+    /// The space bar or a double-click.
+    var onOpen: (() -> Void)?
     /// Makes the menu for the selected items.
     var onMenu: (() -> NSMenu?)?
 
@@ -57,6 +59,7 @@ final class AssetCollectionView: NSCollectionView {
         guard modifiers == .shift, let clicked else {
             super.mouseDown(with: event)
             if modifiers != .shift { anchor = clicked }
+            if event.clickCount == 2, modifiers.isEmpty, clicked != nil { onOpen?() }
             return
         }
         // After moving with the arrow keys, the range starts at the item they reached.
@@ -73,7 +76,7 @@ final class AssetCollectionView: NSCollectionView {
 
     override func keyDown(with event: NSEvent) {
         if event.isPlainSpace {
-            if !event.isARepeat { onSpace?() }
+            if !event.isARepeat { onOpen?() }
         } else if !moveAcrossRows(event) {
             super.keyDown(with: event)
         }

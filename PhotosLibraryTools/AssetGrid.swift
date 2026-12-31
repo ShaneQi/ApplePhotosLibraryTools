@@ -10,7 +10,7 @@ struct AssetGrid: NSViewRepresentable {
     let library: PhotosLibrary
     let tileSize: Double
     @Binding var selection: Set<Asset.ID>
-    /// The space bar.
+    /// The space bar or a double-click.
     let onOpen: () -> Void
     /// Right-clicking, once the item is selected.
     let onMenu: () -> NSMenu?
@@ -26,7 +26,7 @@ struct AssetGrid: NSViewRepresentable {
         grid.backgroundColors = [.controlBackgroundColor]
         grid.register(AssetGridItem.self, forItemWithIdentifier: AssetGridItem.identifier)
         grid.setAccessibilityLabel("Photos and videos")
-        grid.onSpace = { [weak coordinator = context.coordinator] in coordinator?.open() }
+        grid.onOpen = { [weak coordinator = context.coordinator] in coordinator?.open() }
         grid.onMenu = { [weak coordinator = context.coordinator] in coordinator?.menu() }
         grid.dataSource = context.coordinator
         grid.delegate = context.coordinator
