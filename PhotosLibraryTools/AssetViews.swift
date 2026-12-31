@@ -15,7 +15,7 @@ final class AssetTableView: NSTableView {
     }
 }
 
-/// Selects ranges with Shift, and reports the space bar.
+/// Selects ranges with Shift, moves across rows with the arrow keys, and reports the space bar.
 final class AssetCollectionView: NSCollectionView {
     var onSpace: (() -> Void)?
 
@@ -51,6 +51,29 @@ final class AssetCollectionView: NSCollectionView {
     }
 
     override func keyDown(with event: NSEvent) {
-        if !event.isPlainSpace { super.keyDown(with: event) } else if !event.isARepeat { onSpace?() }
+        if event.isPlainSpace {
+            if !event.isARepeat { onSpace?() }
+        } else if !moveAcrossRows(event) {
+            super.keyDown(with: event)
+        }
+    }
+
+    /// Left and right go on to the row before or after. On its own, `NSCollectionView` stops at the row's end.
+    private func moveAcrossRows(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
+              selectionIndexPaths.count == 1, let current = selectionIndexPaths.first else { return false }
+        let target: Int
+        switch event.specialKey {
+        case .leftArrow: target = current.item - 1
+        case .rightArrow: target = current.item + 1
+        default: return false
+        }
+        guard (0..<numberOfItems(inSection: 0)).contains(target) else { return true }
+        let selection: Set = [IndexPath(item: target, section: 0)]
+        selectionIndexPaths = selection
+        scrollToItems(at: selection, scrollPosition: .nearestHorizontalEdge)
+        // Setting the selection doesn't tell the delegate.
+        delegate?.collectionView?(self, didSelectItemsAt: selection)
+        return true
     }
 }
