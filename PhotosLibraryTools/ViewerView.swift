@@ -46,16 +46,33 @@ struct ViewerView: View {
     var body: some View {
         let asset = session.current
         ZStack {
-            Color.black
+            Color.black.ignoresSafeArea()
             if let player {
+                // Below the hidden title bar, which would take the clicks on the controls at the top.
                 PlayerView(player: player)
-            } else if let image = (loaded?.id == asset.id ? loaded?.image : nil) ?? ImageLoader.bestCached(asset) {
+            } else {
+                still(asset).ignoresSafeArea()
+            }
+        }
+        .overlay(alignment: .bottom) { if player == nil { caption(asset) } }
+        .contentShape(.rect)
+        .transaction { $0.animation = nil }
+        .background(KeyMonitor(host: host, handle: handle))
+        .task(id: asset.id) { await load(asset) }
+        .onChange(of: session.index) { stopPlaying() }
+        .onDisappear { stopPlaying() }
+    }
+
+    private func still(_ asset: Asset) -> some View {
+        ZStack {
+            Color.clear
+            if let image = (loaded?.id == asset.id ? loaded?.image : nil) ?? ImageLoader.bestCached(asset) {
                 Image(nsImage: image).resizable().scaledToFit()
                     .accessibilityLabel(asset.filename)
             } else if loaded?.id == asset.id {
                 Label("No preview on this Mac", systemImage: "photo").foregroundStyle(.gray)
             }
-            if asset.kind.isVideo, player == nil, videoTask == nil {
+            if asset.kind.isVideo, videoTask == nil {
                 Button { play() } label: {
                     Image(systemName: "play.circle.fill")
                         .font(.system(size: 64))
@@ -66,14 +83,6 @@ struct ViewerView: View {
                 .accessibilityLabel("Play")
             }
         }
-        .overlay(alignment: .bottom) { if player == nil { caption(asset) } }
-        .ignoresSafeArea()
-        .contentShape(.rect)
-        .transaction { $0.animation = nil }
-        .background(KeyMonitor(host: host, handle: handle))
-        .task(id: asset.id) { await load(asset) }
-        .onChange(of: session.index) { stopPlaying() }
-        .onDisappear { stopPlaying() }
     }
 
     private func caption(_ asset: Asset) -> some View {
