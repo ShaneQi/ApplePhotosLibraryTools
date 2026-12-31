@@ -6,8 +6,13 @@ struct ContentView: View {
     @SceneStorage("showsInspector") private var showsInspector = true
     @AppStorage("showsGrid") private var showsGrid = false
     @AppStorage("listTileSize") private var tileSize = 160.0
+    @State private var host = WindowHost()
 
     var body: some View {
+        page.background(KeyMonitor(host: host, takesCommands: true) { ItemShortcuts.handle($0, for: model) })
+    }
+
+    @ViewBuilder private var page: some View {
         if let review = model.review {
             ReviewView(session: review) { ItemMenu.make(for: model) }
                 .frame(minWidth: 760, minHeight: 400)

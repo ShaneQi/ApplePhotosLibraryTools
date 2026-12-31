@@ -5,7 +5,7 @@ import SwiftUI
 /// What can be done with the items in use. The right-click menus and the menu bar both show these.
 @MainActor
 struct ItemAction: Identifiable {
-    enum Kind { case open, openInPhotos, showInFinder, copy, copyFilename, export, review }
+    enum Kind { case open, openInPhotos, showInFinder, copy, copyFilename, export, review, delete }
 
     let kind: Kind
     let title: String
@@ -82,7 +82,21 @@ struct ItemAction: Identifiable {
         } else if !assets.isEmpty, !assets.contains(where: \.isReviewable) {
             review.problem = "These items can’t be deleted from here."
         }
-        return [[open, inPhotos, show], [copy, copyName, export], [review]]
+
+        var delete = ItemAction(kind: .delete, title: isMany ? "Delete \(count) Items" : "Delete", problem: nothing) {
+            // Asks again rather than use the ones from when the menu was made.
+            model.delete(model.itemsInUse)
+        }
+        if model.review != nil {
+            (delete.problem, delete.isIrrelevant) = ("Done deletes everything you don’t keep.", true)
+        } else if model.isDeleting {
+            delete.problem = "Items are being deleted already."
+        } else if !assets.isEmpty, !SystemPhotos.isSystemLibrary(library) {
+            delete.problem = "This library isn’t the System Photo Library."
+        } else if !assets.isEmpty, !assets.contains(where: \.isReviewable) {
+            delete.problem = isMany ? "These items can’t be deleted from here." : "This item can’t be deleted from here."
+        }
+        return [[open, inPhotos, show], [copy, copyName, export], [review], [delete]]
     }
 
     private static func openInPhotos(_ asset: Asset) {
@@ -183,6 +197,31 @@ enum ItemMenu {
     }
 }
 
+/// The menu bar only learns of a new selection when a menu opens, so until then its shortcuts would do
+/// nothing, or act as for the previous one. The window handles them first.
+@MainActor
+enum ItemShortcuts {
+    /// Returns whether the key was used.
+    static func handle(_ event: NSEvent, for model: LibraryModel) -> Bool {
+        let kind: ItemAction.Kind
+        switch (event.modifierFlags.intersection([.command, .shift, .option, .control]), event.keyCode) {
+        case (.command, 51): // Backspace
+            // While the user types, for example a search, it is for the text.
+            if let text = event.window?.firstResponder as? NSTextView, text.isEditable {
+                text.deleteToBeginningOfLine(nil)
+                return true
+            }
+            kind = .delete
+        case ([.command, .shift], _) where event.charactersIgnoringModifiers?.lowercased() == "r": kind = .review
+        default: return false
+        }
+        guard !event.isARepeat else { return true }
+        let action = ItemAction.groups(for: model).joined().first { $0.kind == kind }
+        if let action, action.problem == nil { action.run() } else { NSSound.beep() }
+        return true
+    }
+}
+
 /// The same actions in the menu bar, where all of them always show.
 struct ItemCommands: View {
     let model: LibraryModel
@@ -197,6 +236,8 @@ struct ItemCommands: View {
                     .help(action.problem ?? "")
                 if action.kind == .review {
                     button.keyboardShortcut("r", modifiers: [.command, .shift])
+                } else if action.kind == .delete {
+                    button.keyboardShortcut(.delete, modifiers: .command)
                 } else {
                     button
                 }

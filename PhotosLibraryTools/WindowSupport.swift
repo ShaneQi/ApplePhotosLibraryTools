@@ -40,9 +40,11 @@ final class WindowHost {
 /// Sees key presses before the focused control does, so the arrows work whatever was clicked last.
 struct KeyMonitor: NSViewRepresentable {
     let host: WindowHost
+    /// Whether to report the keys pressed with Command, before the menu bar gets them, instead of the others.
+    var takesCommands = false
     let handle: (NSEvent) -> Bool
 
-    func makeNSView(context: Context) -> MonitorView { MonitorView(host: host) }
+    func makeNSView(context: Context) -> MonitorView { MonitorView(host: host, takesCommands: takesCommands) }
 
     func updateNSView(_ view: MonitorView, context: Context) {
         view.handle = handle
@@ -53,10 +55,12 @@ struct KeyMonitor: NSViewRepresentable {
     final class MonitorView: NSView {
         var handle: ((NSEvent) -> Bool)?
         private let host: WindowHost
+        private let takesCommands: Bool
         private var monitor: Any?
 
-        init(host: WindowHost) {
+        init(host: WindowHost, takesCommands: Bool) {
             self.host = host
+            self.takesCommands = takesCommands
             super.init(frame: .zero)
         }
 
@@ -81,7 +85,8 @@ struct KeyMonitor: NSViewRepresentable {
         private func used(_ event: NSEvent) -> Bool {
             // Leaves dialogs, menu shortcuts and other windows alone.
             guard let window, event.window === window, window.attachedSheet == nil,
-                  event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return false }
+                  takesCommands ? event.modifierFlags.contains(.command)
+                      : event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return false }
             return handle?(event) ?? false
         }
     }

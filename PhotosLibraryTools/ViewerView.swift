@@ -5,7 +5,7 @@ import SwiftUI
 /// The items to go through while one of them fills the window.
 @MainActor @Observable
 final class ViewerSession {
-    let assets: [Asset]
+    private(set) var assets: [Asset]
     let library: PhotosLibrary
     private(set) var index: Int
     private let onMove: ((Asset) -> Void)?
@@ -23,6 +23,19 @@ final class ViewerSession {
         guard assets.indices.contains(index + offset) else { return }
         index += offset
         onMove?(current)
+    }
+
+    /// Takes out deleted items and shows the next one that is left. Returns false, and changes nothing, if
+    /// none is left.
+    func remove(_ ids: Set<Asset.ID>) -> Bool {
+        let left = assets.filter { !ids.contains($0.id) }
+        guard !left.isEmpty else { return false }
+        let target = min(assets[..<index].count { !ids.contains($0.id) }, left.count - 1)
+        // Never past the end of the list, whichever of the two is seen first.
+        index = min(index, target)
+        assets = left
+        onMove?(current)
+        return true
     }
 }
 
@@ -59,7 +72,7 @@ struct ViewerView: View {
         .transaction { $0.animation = nil }
         .background(KeyMonitor(host: host, handle: handle))
         .task(id: asset.id) { await load(asset) }
-        .onChange(of: session.index) { stopPlaying() }
+        .onChange(of: asset.id) { stopPlaying() }
         .onDisappear { stopPlaying() }
     }
 

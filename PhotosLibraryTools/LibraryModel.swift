@@ -94,6 +94,56 @@ final class LibraryModel {
         }
     }
 
+    private(set) var isDeleting = false
+
+    /// Moves items to Recently Deleted. macOS always asks first. This asks too when there is more to know.
+    func delete(_ items: [Asset]) {
+        let deletable = items.filter(\.isReviewable)
+        let host = WindowHost()
+        host.window = NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain }
+        guard review == nil, !isDeleting, !deletable.isEmpty, host.window?.attachedSheet == nil else { return NSSound.beep() }
+        isDeleting = true
+        Task { [library] in
+            defer { isDeleting = false }
+            let shared = deletable.count { $0.source == .sharedLibrary }
+            var notes: [String] = []
+            if shared > 0 { notes.append("In the Shared Library: \(shared). Deleting removes them for everyone in it.") }
+            if deletable.count < items.count {
+                notes.append("Left out: \(items.count - deletable.count), already deleted or not in your library.")
+            }
+            if !notes.isEmpty {
+                let title = deletable.count == 1 ? "Delete 1 Item?" : "Delete \(deletable.count.formatted()) Items?"
+                let choice = await host.ask(title, notes.joined(separator: "\n\n"), buttons: [
+                    .init(title: "Delete", isDestructive: true), .init(title: "Cancel", isCancel: true),
+                ])
+                guard choice == 0 else { return }
+            }
+            do {
+                guard case .deleted(let skipped) = try await SystemPhotos.delete(deletable, from: library) else { return }
+                let deleted = Set(deletable.map(\.id)).subtracting(skipped.map(\.id))
+                if !deleted.isEmpty, library.url == self.library.url { didDelete(deleted) }
+                if !skipped.isEmpty {
+                    let names = skipped.prefix(5).map(\.filename).joined(separator: ", ")
+                    await host.ask(skipped.count == 1 ? "1 Item Wasn’t Deleted" : "\(skipped.count) Items Weren’t Deleted",
+                                   "Photos doesn’t let this app delete \(names)\(skipped.count > 5 ? " and others" : "").",
+                                   buttons: [.init(title: "OK")])
+                }
+            } catch {
+                await host.ask("Can’t Delete", "\(error.localizedDescription) Nothing was deleted.", buttons: [.init(title: "OK")])
+            }
+        }
+    }
+
+    /// Goes on to the item after the deleted ones, or the one before if they were last.
+    private func didDelete(_ ids: Set<Asset.ID>) {
+        if let first = visible.firstIndex(where: { ids.contains($0.id) }), selection.isSubset(of: ids) {
+            let next = visible[first...].first { !ids.contains($0.id) } ?? visible[..<first].last
+            selection = next.map { [$0.id] } ?? []
+        }
+        if let viewer, !viewer.remove(ids) { self.viewer = nil }
+        load()
+    }
+
     func closeViewer() {
         viewer = nil
         // The viewer may have downloaded some.
