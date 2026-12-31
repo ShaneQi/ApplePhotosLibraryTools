@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosLibraryKit
 import SwiftUI
 
@@ -14,6 +15,7 @@ final class ReviewSession {
     /// Selected items left out because they can't be deleted from here.
     let skippedCount: Int
     let canDelete: Bool
+    let downloads: ReviewDownloads
     private(set) var decisions: ReviewDecisions
     private(set) var index = 0
     /// Whether one item fills the window, rather than the grid.
@@ -35,12 +37,24 @@ final class ReviewSession {
         decisions = ReviewDecisions(assets: assets)
         self.skippedCount = skippedCount
         self.library = library
-        self.onEnd = onEnd
+        let downloads = ReviewDownloads(library: library)
+        self.downloads = downloads
+        self.onEnd = {
+            downloads.cancel()
+            onEnd($0)
+        }
         canDelete = SystemPhotos.isSystemLibrary(library)
+        // Photos only downloads for its own library, too.
+        if canDelete { downloads.start(assets) { [weak self] in self?.index ?? 0 } }
     }
 
     var assets: [Asset] { decisions.assets }
     var current: Asset { assets[index] }
+
+    /// The full video, if it is here.
+    func video(for asset: Asset) -> AVAsset? {
+        library.fullURL(for: asset).map { AVURLAsset(url: $0) } ?? downloads.videos[asset.id]
+    }
 
     func move(by offset: Int) {
         let target = index + offset

@@ -70,6 +70,7 @@ struct ReviewView: View {
             Spacer(minLength: 0)
             status
             Spacer(minLength: 0)
+            downloadStatus
             if session.isDeleting { ProgressView().controlSize(.small) }
             Button("Done") { done() }
                 .buttonStyle(.borderedProminent)
@@ -78,6 +79,26 @@ struct ReviewView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    @ViewBuilder private var downloadStatus: some View {
+        let downloads = session.downloads
+        if downloads.isRunning {
+            let left = downloads.states.count - downloads.failedCount
+            Label("\(downloads.total - left) of \(downloads.total)", systemImage: "icloud.and.arrow.down")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .fixedSize()
+                .help("Downloading the full versions that aren’t on this Mac")
+                .accessibilityLabel("Downloaded \(downloads.total - left) of \(downloads.total)")
+        } else if !downloads.states.isEmpty {
+            Label("\(downloads.states.count)", systemImage: "exclamationmark.icloud")
+                .monospacedDigit()
+                .foregroundStyle(.orange)
+                .fixedSize()
+                .help("Not downloaded: \(downloads.states.count). \(downloads.problem ?? "Start the review again to retry.")")
+                .accessibilityLabel("\(downloads.states.count) not downloaded")
+        }
     }
 
     private var status: some View {
@@ -191,8 +212,8 @@ struct ReviewView: View {
     private func togglePlaying() {
         if let player {
             if player.timeControlStatus == .paused { player.play() } else { player.pause() }
-        } else if session.current.kind.isVideo, let url = session.library.fullURL(for: session.current) {
-            player = AVPlayer(url: url)
+        } else if session.current.kind.isVideo, let video = session.video(for: session.current) {
+            player = AVPlayer(playerItem: AVPlayerItem(asset: video))
             player?.play()
         }
     }
@@ -364,8 +385,9 @@ private struct ReviewSingleView: View {
                 HStack(spacing: 12) {
                     if asset.kind.isVideo {
                         DurationBadge(asset: asset)
-                        Text(session.library.fullURL(for: asset) == nil ? "Video isn’t on this Mac" : "Space to play")
+                        if session.video(for: asset) != nil { Text("Space to play") }
                     }
+                    downloadState(asset)
                     Text(asset.filename)
                     if let date = asset.dateTaken { Text(date.formatted(date: .abbreviated, time: .shortened)) }
                     if asset.source == .sharedLibrary { Label("Shared Library", systemImage: "person.2.fill") }
@@ -381,7 +403,25 @@ private struct ReviewSingleView: View {
             }
         }
         .transaction { $0.animation = nil }
-        .task(id: asset.id) { await load(asset) }
+        // Again once the full version is here.
+        .task(id: [asset.id, session.downloads.states[asset.id] == nil ? "here" : "missing"]) { await load(asset) }
+    }
+
+    @ViewBuilder private func downloadState(_ asset: Asset) -> some View {
+        switch session.downloads.states[asset.id] {
+        case .waiting where session.downloads.problem == nil:
+            Label("Waiting to download", systemImage: "icloud.and.arrow.down").foregroundStyle(.white.opacity(0.7))
+        case .running(let progress):
+            ProgressView(value: progress).frame(width: 80).tint(.white)
+            Text("Downloading").foregroundStyle(.white.opacity(0.7))
+        case .failed(let reason):
+            Label("Couldn’t download", systemImage: "exclamationmark.icloud").foregroundStyle(.orange).help(reason)
+        case .waiting:
+            Label("Not downloaded", systemImage: "exclamationmark.icloud").foregroundStyle(.orange)
+                .help(session.downloads.problem ?? "")
+        case nil:
+            if asset.kind.isVideo, session.video(for: asset) == nil { Text("Video isn’t on this Mac") }
+        }
     }
 
     /// Shows something at once, sharpens it when the user stops for a moment, then gets the neighbors ready.

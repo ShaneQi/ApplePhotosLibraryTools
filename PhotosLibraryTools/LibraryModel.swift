@@ -77,7 +77,7 @@ final class LibraryModel {
         viewer = nil
         review = ReviewSession(assets: assets, skippedCount: selected.count - assets.count, library: library) { [weak self] end in
             self?.review = nil
-            if case .finished(didDelete: true) = end { self?.load() }
+            if case .finished(didDelete: true) = end { self?.load() } else { self?.recheckOriginals() }
         }
     }
 

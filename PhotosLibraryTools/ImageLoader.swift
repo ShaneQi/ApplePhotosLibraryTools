@@ -33,8 +33,8 @@ enum ImageLoader {
                 .largeTile: cache(megabytes: 300), .full: cache(megabytes: 400)]
     }()
 
-    /// Items whose cached full picture came from iCloud, rather than from a smaller local preview.
-    private static var downloaded: Set<NSString> = []
+    /// Photos whose cached full picture was made from a smaller preview, as the full version wasn't here.
+    private static var madeFromPreview: Set<NSString> = []
 
     /// Includes the date, so that an item edited in Photos is decoded again after a reload.
     private static func key(_ asset: Asset) -> NSString {
@@ -49,12 +49,14 @@ enum ImageLoader {
         Size.allCases.reversed().lazy.compactMap { cached(asset, $0) }.first
     }
 
-    static func cachedDownload(_ asset: Asset) -> NSImage? {
-        downloaded.contains(key(asset)) ? cached(asset, .full) : nil
+    /// Nil if the cached one lacks the detail of the full version.
+    static func cachedFull(_ asset: Asset) -> NSImage? {
+        madeFromPreview.contains(key(asset)) ? nil : cached(asset, .full)
     }
 
     static func image(_ asset: Asset, _ size: Size, in library: PhotosLibrary) async -> NSImage? {
-        if let cached = cached(asset, size) { return cached }
+        let isPreview = size == .full && !asset.kind.isVideo && library.fullURL(for: asset) == nil
+        if let cached = size == .full && !isPreview ? cachedFull(asset) : cached(asset, size) { return cached }
         let urls = switch size {
         case .thumbnail: [library.thumbnailURL(for: asset)]
         case .tile, .largeTile: library.previewURLs(for: asset)
@@ -64,24 +66,34 @@ enum ImageLoader {
         let decoded = await Task.detached(priority: .userInitiated) {
             PhotosLibrary.decodeImage(urls, maxPixels: maxPixels)
         }.value
-        return decoded.map { store($0, asset, size) }
+        // A download may have brought the full version meanwhile.
+        if isPreview, let full = cachedFull(asset) { return full }
+        return decoded.map { store($0, asset, size, isPreview: isPreview) }
     }
 
     /// Gets the full photo from iCloud, through Photos.
     static func download(_ asset: Asset, in library: PhotosLibrary,
                          progress: @escaping @MainActor (Double) -> Void) async throws -> NSImage {
-        if let cached = cachedDownload(asset) { return cached }
+        if let cached = cachedFull(asset) { return cached }
         let data = try await SystemPhotos.imageData(for: asset, in: library, progress: progress)
+        return try await keep(data, for: asset)
+    }
+
+    /// Caches a full photo that isn't in the library.
+    @discardableResult
+    static func keep(_ data: Data, for asset: Asset) async throws -> NSImage {
         let maxPixels = Size.full.maxPixels
         let decoded = await Task.detached(priority: .userInitiated) {
             PhotosLibrary.decodeImage(data, maxPixels: maxPixels)
         }.value
         guard let decoded else { throw SystemPhotos.Failure.notAvailable }
-        downloaded.insert(key(asset))
         return store(decoded, asset, .full)
     }
 
-    private static func store(_ decoded: CGImage, _ asset: Asset, _ size: Size) -> NSImage {
+    private static func store(_ decoded: CGImage, _ asset: Asset, _ size: Size, isPreview: Bool = false) -> NSImage {
+        if size == .full {
+            if isPreview { madeFromPreview.insert(key(asset)) } else { madeFromPreview.remove(key(asset)) }
+        }
         let image = NSImage(cgImage: decoded, size: NSSize(width: decoded.width, height: decoded.height))
         caches[size]?.setObject(image, forKey: key(asset), cost: decoded.bytesPerRow * decoded.height)
         return image

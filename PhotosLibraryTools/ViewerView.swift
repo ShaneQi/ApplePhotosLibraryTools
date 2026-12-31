@@ -132,7 +132,7 @@ struct ViewerView: View {
     private func load(_ asset: Asset) async {
         let library = session.library
         let isHere = library.fullURL(for: asset) != nil
-        if let ready = ImageLoader.cachedDownload(asset) ?? (isHere ? ImageLoader.cached(asset, .full) : nil) {
+        if let ready = ImageLoader.cachedFull(asset) {
             loaded = (asset.id, ready)
         } else {
             let quick = await ImageLoader.image(asset, .largeTile, in: library)

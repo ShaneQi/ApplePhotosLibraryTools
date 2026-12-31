@@ -106,6 +106,22 @@ enum SystemPhotos {
         }
     }
 
+    /// The same as a file rather than for playing at once, which may only stream it.
+    static func video(for asset: Asset, in library: PhotosLibrary,
+                      progress: @escaping @MainActor (Double) -> Void) async throws -> AVAsset {
+        guard let video = try await fetch([asset], in: library)[asset.id] else { throw Failure.notAvailable }
+        return try await request { request in
+            let options = PHVideoRequestOptions()
+            options.isNetworkAccessAllowed = true
+            options.deliveryMode = .highQualityFormat
+            options.version = .current
+            options.progressHandler = { @Sendable value, _, _, _ in Task { @MainActor in progress(value) } }
+            return PHImageManager.default().requestAVAsset(forVideo: video, options: options) { @Sendable asset, _, info in
+                request.finish(asset, info)
+            }
+        }
+    }
+
     /// Waits for a PhotoKit request, and cancels it with the task.
     private static func request<Value>(_ start: (Request<Value>) -> PHImageRequestID) async throws -> Value {
         let request = Request<Value>()

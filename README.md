@@ -38,6 +38,9 @@ Select items in the list or grid and choose Review (⇧⌘R) to decide which to 
 | Switch view | Return or double-click | Escape |
 | Other | − and + change the tile size | Space plays a video |
 
+Items that are only in iCloud are downloaded in full while you review, videos included, starting with the one you
+are on. Downloading stops when the review ends, or when less than 5 GB would be left on the disk.
+
 Nothing changes in Photos until you press Done and confirm. Deleted items go to Recently Deleted, through
 PhotoKit, so this only works on the System Photo Library. Undecided items stay.
 
