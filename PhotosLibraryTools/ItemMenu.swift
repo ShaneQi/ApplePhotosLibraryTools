@@ -38,10 +38,13 @@ enum ItemMenu {
         })
         menu.addItem(export)
 
-        menu.addItem(.separator())
-        let review = Item(isOne ? "Review…" : "Review \(count) Items…") { model.startReview() }
-        if !assets.contains(where: \.isReviewable) { review.disable("These items can’t be deleted from here.") }
-        menu.addItem(review)
+        // Reviewing is for choosing between items.
+        if !isOne {
+            menu.addItem(.separator())
+            let review = Item("Review \(count) Items…") { model.startReview() }
+            if !assets.contains(where: \.isReviewable) { review.disable("These items can’t be deleted from here.") }
+            menu.addItem(review)
+        }
         return menu
     }
 
