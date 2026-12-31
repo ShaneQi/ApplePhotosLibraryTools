@@ -4,30 +4,22 @@ extension Asset {
     public var isReviewable: Bool { source.isLibrary && !isTrashed }
 }
 
-/// What the user has decided about each item in a review. Changes nothing in Photos by itself.
+/// Which items of a review the user wants to keep. Changes nothing in Photos by itself.
 public struct ReviewDecisions: Sendable {
-    public enum Decision: Sendable { case keep, delete }
-
     /// In the order they were listed.
     public let assets: [Asset]
-    private var decisions: [Asset.ID: Decision] = [:]
+    private var keptIDs: Set<Asset.ID> = []
 
     public init(assets: [Asset]) { self.assets = assets }
 
-    public subscript(id: Asset.ID) -> Decision? {
-        get { decisions[id] }
-        set { decisions[id] = newValue }
+    public func isKept(_ id: Asset.ID) -> Bool { keptIDs.contains(id) }
+
+    public mutating func setKept(_ isKept: Bool, for id: Asset.ID) {
+        if isKept { keptIDs.insert(id) } else { keptIDs.remove(id) }
     }
 
-    /// Moves one step toward a decision. The opposite decision is taken back first, so changing
-    /// from delete to keep takes two steps.
-    public mutating func step(toward decision: Decision, for id: Asset.ID) {
-        let isOpposite = decisions[id] != nil && decisions[id] != decision
-        decisions[id] = isOpposite ? nil : decision
-    }
-
-    public var isEmpty: Bool { decisions.isEmpty }
-    public var kept: [Asset] { assets.filter { decisions[$0.id] == .keep } }
-    public var rejected: [Asset] { assets.filter { decisions[$0.id] == .delete } }
-    public var undecided: [Asset] { assets.filter { decisions[$0.id] == nil } }
+    public var isEmpty: Bool { keptIDs.isEmpty }
+    public var kept: [Asset] { assets.filter { keptIDs.contains($0.id) } }
+    /// Everything without a keep mark: what finishing the review deletes.
+    public var unkept: [Asset] { assets.filter { !keptIDs.contains($0.id) } }
 }

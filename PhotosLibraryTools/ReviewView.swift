@@ -27,10 +27,10 @@ struct ReviewView: View {
         .onChange(of: session.showsSingle) { stopPlaying() }
         .onDisappear { stopPlaying() }
         .confirmationDialog("Leave Without Deleting Anything?", isPresented: $confirmsCancel) {
-            Button("Discard Decisions", role: .destructive) { session.cancel() }
+            Button("Discard Marks", role: .destructive) { session.cancel() }
             Button("Keep Reviewing", role: .cancel) {}
         } message: {
-            Text("Your keep and delete marks will be lost.")
+            Text("Your keep marks will be lost.")
         }
         .onChange(of: session.message?.title) {
             guard let message = session.message else { return }
@@ -75,7 +75,7 @@ struct ReviewView: View {
             Button("Done") { done() }
                 .buttonStyle(.borderedProminent)
                 .disabled(session.isDeleting)
-                .help("Delete the items marked for deletion")
+                .help("Delete everything that isn’t marked as keep")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -108,9 +108,7 @@ struct ReviewView: View {
                 Text("\(session.index + 1) of \(session.assets.count)")
                 Label("\(decisions.kept.count)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     .accessibilityLabel("\(decisions.kept.count) to keep")
-                Label("\(decisions.rejected.count)", systemImage: "trash.circle.fill").foregroundStyle(.red)
-                    .accessibilityLabel("\(decisions.rejected.count) to delete")
-                Text("\(decisions.undecided.count) undecided").foregroundStyle(.secondary)
+                Text("\(decisions.unkept.count) not kept").foregroundStyle(.secondary)
             }
             .monospacedDigit()
             Group {
@@ -120,8 +118,8 @@ struct ReviewView: View {
                     Text("\(session.skippedCount) left out: already deleted, or not in your library")
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(session.showsSingle ? "↑ keep   ↓ delete   ←→ move   U undecided   Esc grid"
-                                              : "K keep   D delete   U undecided   ↩ single")
+                    Text(session.showsSingle ? "↑ keep   ↓ reset   ←→ move   Esc grid"
+                                              : "K keep   U reset   ↩ single")
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -133,13 +131,10 @@ struct ReviewView: View {
     // MARK: - Ending
 
     private func done() {
-        // With every item decided and none shared, the confirmation macOS shows is enough.
-        if session.decisions.undecided.isEmpty && sharedCount == 0 {
-            session.finish()
-            return
-        }
-        let finish = session.decisions.rejected.isEmpty
-            ? WindowHost.Button(title: "Finish Without Deleting") : .init(title: "Delete Marked", isDestructive: true)
+        // Always asks: items the user never looked at are deleted too.
+        let finish = session.decisions.unkept.isEmpty
+            ? WindowHost.Button(title: "Finish Without Deleting")
+            : .init(title: session.decisions.isEmpty ? "Delete All" : "Delete All but Kept", isDestructive: true)
         Task {
             let choice = await host.ask(doneTitle, doneMessage, buttons: [finish, .init(title: "Keep Reviewing", isCancel: true)])
             if choice == 0 { session.finish() }
@@ -151,30 +146,24 @@ struct ReviewView: View {
         if session.decisions.isEmpty { session.cancel() } else { confirmsCancel = true }
     }
 
-    /// How many Shared Library items Done would delete.
-    private var sharedCount: Int {
-        session.decisions.rejected.count { $0.source == .sharedLibrary }
-    }
-
     private var doneTitle: String {
-        let count = session.decisions.rejected.count
-        switch count {
-        case 0: return "No Items Are Marked for Deletion"
-        case 1: return "Delete 1 Item?"
-        default: return "Delete \(count) Items?"
-        }
+        let decisions = session.decisions
+        let count = decisions.unkept.count
+        if count == 0 { return "Everything Is Marked as Keep" }
+        if decisions.isEmpty { return count == 1 ? "Delete the Only Item?" : "Delete All \(count) Items?" }
+        return "Delete \(count) of \(decisions.assets.count) Items?"
     }
 
     private var doneMessage: String {
         let decisions = session.decisions
-        var parts: [String] = []
-        if !decisions.undecided.isEmpty {
-            parts.append("Undecided: \(decisions.undecided.count). These stay in Photos.")
+        guard !decisions.unkept.isEmpty else { return "There is nothing to delete." }
+        var parts = [decisions.isEmpty ? "Nothing is marked as keep."
+                                       : "Marked as keep: \(decisions.kept.count). Everything else in this review will be deleted."]
+        let shared = decisions.unkept.count { $0.source == .sharedLibrary }
+        if shared > 0 {
+            parts.append("Shared Library items among the deleted: \(shared). They will be deleted for everyone in it.")
         }
-        if sharedCount > 0 {
-            parts.append("Shared Library items among the marked: \(sharedCount). They will be deleted for everyone in it.")
-        }
-        if !decisions.rejected.isEmpty { parts.append("Deleted items go to Recently Deleted in Photos.") }
+        parts.append("Deleted items go to Recently Deleted in Photos.")
         return parts.joined(separator: "\n\n")
     }
 
@@ -186,8 +175,8 @@ struct ReviewView: View {
         switch event.specialKey {
         case .leftArrow: session.move(by: -1)
         case .rightArrow: session.move(by: 1)
-        case .upArrow: session.showsSingle ? session.step(toward: .keep) : session.move(by: -session.columns)
-        case .downArrow: session.showsSingle ? session.step(toward: .delete) : session.move(by: session.columns)
+        case .upArrow: session.showsSingle ? session.setKept(true) : session.move(by: -session.columns)
+        case .downArrow: session.showsSingle ? session.setKept(false) : session.move(by: session.columns)
         case .carriageReturn, .enter: session.showsSingle.toggle()
         default:
             if event.keyCode == 53 { // Escape
@@ -195,9 +184,8 @@ struct ReviewView: View {
                 return true
             }
             switch event.charactersIgnoringModifiers?.lowercased() {
-            case "k": session.decide(.keep)
-            case "d": session.decide(.delete)
-            case "u": session.decide(nil)
+            case "k": session.setKept(true)
+            case "u": session.setKept(false)
             case " ": if session.showsSingle { togglePlaying() } else { session.showsSingle = true }
             case "-": tileSize = max(100, tileSize / 1.25)
             case "=", "+": tileSize = min(600, tileSize * 1.25)
@@ -270,11 +258,10 @@ private struct ReviewTile: View {
     private var size: ImageLoader.Size { isLarge ? .largeTile : .tile }
 
     var body: some View {
-        let decision = session.decisions[asset.id]
+        let isKept = session.decisions.isKept(asset.id)
         ZStack {
             if let image = loaded?.image ?? ImageLoader.cached(asset, size) {
                 Image(nsImage: image).resizable().scaledToFit()
-                    .opacity(decision == .delete ? 0.35 : 1)
             } else if loaded != nil {
                 Label("No preview", systemImage: "photo").foregroundStyle(.secondary)
             }
@@ -290,12 +277,7 @@ private struct ReviewTile: View {
             HStack(spacing: 6) {
                 if asset.kind.isVideo { DurationBadge(asset: asset) }
                 Spacer(minLength: 0)
-                if isHovering || isCurrent || decision == .keep {
-                    DecisionButton(decision: .keep, asset: asset, session: session)
-                }
-                if isHovering || isCurrent || decision == .delete {
-                    DecisionButton(decision: .delete, asset: asset, session: session)
-                }
+                if isHovering || isCurrent || isKept { KeepButton(asset: asset, session: session) }
             }
             .padding(10)
         }
@@ -324,27 +306,25 @@ struct DurationBadge: View {
     }
 }
 
-private struct DecisionButton: View {
-    let decision: ReviewDecisions.Decision
+private struct KeepButton: View {
     let asset: Asset
     let session: ReviewSession
     var size = 24.0
 
     var body: some View {
-        let isOn = session.decisions[asset.id] == decision
-        let isKeep = decision == .keep
-        Button { session.toggle(decision, for: asset) } label: {
-            Image(systemName: isKeep ? "checkmark" : "trash")
+        let isKept = session.decisions.isKept(asset.id)
+        Button { session.setKept(!isKept, for: asset) } label: {
+            Image(systemName: "checkmark")
                 .font(.system(size: size * 0.5, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: size, height: size)
-                .background(isOn ? (isKeep ? Color.green : .red) : .black.opacity(0.55), in: .circle)
+                .background(isKept ? .green : .black.opacity(0.55), in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .help(isKeep ? "Keep" : "Delete")
-        .accessibilityLabel(isKeep ? "Keep" : "Delete")
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .help(isKept ? "Reset" : "Keep")
+        .accessibilityLabel("Keep")
+        .accessibilityAddTraits(isKept ? .isSelected : [])
     }
 }
 
@@ -357,7 +337,6 @@ private struct ReviewSingleView: View {
 
     var body: some View {
         let asset = session.current
-        let decision = session.decisions[asset.id]
         ZStack {
             Color.black
             if let player {
@@ -370,13 +349,13 @@ private struct ReviewSingleView: View {
             }
         }
         .overlay(alignment: .top) {
-            if let decision {
-                Label(decision == .keep ? "Keep" : "Delete", systemImage: decision == .keep ? "checkmark" : "trash")
+            if session.decisions.isKept(asset.id) {
+                Label("Keep", systemImage: "checkmark")
                     .font(.title2.bold())
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 8)
-                    .background(decision == .keep ? .green : .red, in: .capsule)
+                    .background(.green, in: .capsule)
                     .padding(16)
             }
         }
@@ -391,8 +370,7 @@ private struct ReviewSingleView: View {
                     Text(asset.filename)
                     if let date = asset.dateTaken { Text(date.formatted(date: .abbreviated, time: .shortened)) }
                     if asset.source == .sharedLibrary { Label("Shared Library", systemImage: "person.2.fill") }
-                    DecisionButton(decision: .keep, asset: asset, session: session, size: 32)
-                    DecisionButton(decision: .delete, asset: asset, session: session, size: 32)
+                    KeepButton(asset: asset, session: session, size: 32)
                 }
                 .lineLimit(1)
                 .foregroundStyle(.white)

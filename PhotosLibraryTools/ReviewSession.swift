@@ -63,32 +63,22 @@ final class ReviewSession {
 
     func select(_ index: Int) { self.index = index }
 
-    func decide(_ decision: ReviewDecisions.Decision?, for asset: Asset? = nil) {
-        guard !isDeleting else { return }
-        decisions[(asset ?? current).id] = decision
-    }
-
-    /// For the arrow keys: takes back the opposite decision before making this one.
-    func step(toward decision: ReviewDecisions.Decision) {
-        if !isDeleting { decisions.step(toward: decision, for: current.id) }
-    }
-
-    /// For buttons, where a second click takes the decision back.
-    func toggle(_ decision: ReviewDecisions.Decision, for asset: Asset) {
-        decide(decisions[asset.id] == decision ? nil : decision, for: asset)
+    func setKept(_ isKept: Bool, for asset: Asset? = nil) {
+        if !isDeleting { decisions.setKept(isKept, for: (asset ?? current).id) }
     }
 
     func cancel() { onEnd(.cancelled) }
 
+    /// Deletes everything without a keep mark.
     func finish() {
         guard !isDeleting else { return }
-        let rejected = decisions.rejected
-        guard !rejected.isEmpty else { return onEnd(.finished(didDelete: false)) }
+        let unkept = decisions.unkept
+        guard !unkept.isEmpty else { return onEnd(.finished(didDelete: false)) }
         isDeleting = true
         Task {
             defer { isDeleting = false }
             do {
-                switch try await SystemPhotos.delete(rejected, from: library) {
+                switch try await SystemPhotos.delete(unkept, from: library) {
                 case .cancelled: break
                 case .deleted(let skipped) where skipped.isEmpty: onEnd(.finished(didDelete: true))
                 case .deleted(let skipped):
@@ -96,7 +86,7 @@ final class ReviewSession {
                     message = Message(
                         title: skipped.count == 1 ? "1 Item Wasn’t Deleted" : "\(skipped.count) Items Weren’t Deleted",
                         text: "Photos doesn’t let this app delete \(names)\(skipped.count > 5 ? " and others" : "").",
-                        end: .finished(didDelete: skipped.count < rejected.count))
+                        end: .finished(didDelete: skipped.count < unkept.count))
                 }
             } catch {
                 message = Message(title: "Can’t Delete", text: "\(error.localizedDescription) Nothing was deleted.")

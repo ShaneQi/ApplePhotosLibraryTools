@@ -28,13 +28,13 @@ The Item menu in the menu bar has the same actions.
 
 ## Review mode
 
-Select items in the list or grid and choose Review (⇧⌘R) to decide which to keep and which to delete.
+Select items in the list or grid and choose Review (⇧⌘R) to mark the ones to keep and delete the rest.
 
 | | Grid | Single |
 | --- | --- | --- |
 | Move | arrow keys | ← → |
-| Keep / delete | K / D, or the buttons on a tile | ↑ / ↓ |
-| Undecided again | U | U, or the opposite arrow |
+| Mark as keep | K, or the button on a tile | ↑ or K |
+| Reset the mark | U, or the button again | ↓ or U |
 | Switch view | Return or double-click | Escape |
 | Other | − and + change the tile size | Space plays a video |
 
@@ -42,7 +42,8 @@ Items that are only in iCloud are downloaded in full while you review, videos in
 are on. Downloading stops when the review ends, or when less than 5 GB would be left on the disk.
 
 Nothing changes in Photos until you press Done and confirm. Deleted items go to Recently Deleted, through
-PhotoKit, so this only works on the System Photo Library. Undecided items stay.
+PhotoKit, so this only works on the System Photo Library. Everything without a keep mark is deleted, also items
+you didn’t look at.
 
 ## MCP server
 

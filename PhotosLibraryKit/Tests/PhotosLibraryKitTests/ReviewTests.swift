@@ -24,36 +24,20 @@ private func load(_ changes: [(inout DemoLibrary.DemoAsset) -> Void]) throws -> 
     #expect(assets.filter(\.isReviewable).map(\.filename) == ["0", "1", "2"])
 }
 
-@Test func undecidedItemsAreNeverRejected() throws {
+@Test func everythingWithoutAKeepMarkIsUnkept() throws {
     let assets = try load([{ _ in }, { _ in }, { _ in }, { _ in }])
     var decisions = ReviewDecisions(assets: assets)
-    #expect(decisions.isEmpty && decisions.rejected.isEmpty)
+    #expect(decisions.isEmpty && decisions.kept.isEmpty)
+    #expect(decisions.unkept.map(\.filename) == ["0", "1", "2", "3"])
 
-    decisions[assets[0].id] = .keep
-    decisions[assets[1].id] = .delete
-    decisions[assets[2].id] = .delete
-    decisions[assets[2].id] = .keep // the last decision counts
+    decisions.setKept(true, for: assets[2].id)
+    decisions.setKept(true, for: assets[0].id)
+    decisions.setKept(true, for: assets[0].id) // again changes nothing
     #expect(decisions.kept.map(\.filename) == ["0", "2"])
-    #expect(decisions.rejected.map(\.filename) == ["1"])
-    #expect(decisions.undecided.map(\.filename) == ["3"])
+    #expect(decisions.unkept.map(\.filename) == ["1", "3"])
 
-    decisions[assets[1].id] = nil
-    #expect(decisions.rejected.isEmpty)
-}
-
-@Test func steppingTakesBackTheOppositeDecisionFirst() throws {
-    let assets = try load([{ _ in }])
-    let id = assets[0].id
-    var decisions = ReviewDecisions(assets: assets)
-    func step(_ decision: ReviewDecisions.Decision) -> ReviewDecisions.Decision? {
-        decisions.step(toward: decision, for: id)
-        return decisions[id]
-    }
-    #expect(step(.delete) == .delete)
-    #expect(step(.delete) == .delete)
-    #expect(step(.keep) == nil)
-    #expect(step(.keep) == .keep)
-    #expect(step(.keep) == .keep)
-    #expect(step(.delete) == nil)
-    #expect(step(.delete) == .delete)
+    decisions.setKept(false, for: assets[0].id)
+    decisions.setKept(false, for: assets[1].id) // was not kept
+    #expect(decisions.kept.map(\.filename) == ["2"])
+    #expect(decisions.unkept.map(\.filename) == ["0", "1", "3"])
 }
