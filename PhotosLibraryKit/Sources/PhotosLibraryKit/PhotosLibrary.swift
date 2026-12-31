@@ -71,6 +71,11 @@ public struct PhotosLibrary: Sendable, Equatable {
         mediaURLs(for: asset).first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
     }
 
+    /// The still picture shown for an item whose full version isn't on this Mac.
+    public func previewURL(for asset: Asset) -> URL? {
+        previewURLs(for: asset).first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+    }
+
     /// Copies the full photos and videos out of the library, with the names they had when they were added.
     /// Never replaces a file: a name that is taken gets a number. Skips items that aren't on this Mac.
     public func copyFiles(of assets: [Asset], to folder: URL) throws -> [URL] {

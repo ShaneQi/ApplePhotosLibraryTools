@@ -22,6 +22,16 @@ enum ItemMenu {
             inPhotos.disable("This library isn’t the System Photo Library.")
         }
         menu.addItem(inPhotos)
+        // For one item only: every file is in another folder, so Finder would open a window for each.
+        if isOne {
+            let full = library.fullURL(for: first)
+            let file = full ?? library.previewURL(for: first)
+            let show = Item(full == nil ? "Show Preview in Finder" : "Show in Finder") {
+                if let file { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+            }
+            if file == nil { show.disable("There is no file for this item on this Mac.") }
+            menu.addItem(show)
+        }
 
         menu.addItem(.separator())
         let copy = Item(isOne ? "Copy" : "Copy \(count) Items") { copyFiles(assets, library) }

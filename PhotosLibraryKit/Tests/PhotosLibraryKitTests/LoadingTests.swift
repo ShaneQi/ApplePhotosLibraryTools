@@ -174,6 +174,18 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
     }
 }
 
+@Test func previewIsTheLargestOneHere() throws {
+    try withLibrary([demo { $0.hasOriginal = false }]) { library in
+        let asset = try #require(try library.loadAssets().first)
+        for url in library.previewURLs(for: asset).reversed() {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: url)
+            #expect(library.previewURL(for: asset) == url)
+        }
+        #expect(library.fullURL(for: asset) == nil)
+    }
+}
+
 @Test func noticesWhenAnOriginalComesAndGoes() throws {
     try withLibrary([demo { _ in }]) { library in
         let asset = try #require(try library.loadAssets().first)
