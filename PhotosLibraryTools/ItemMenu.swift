@@ -5,7 +5,7 @@ import SwiftUI
 /// What can be done with the items in use. The right-click menus and the menu bar both show these.
 @MainActor
 struct ItemAction: Identifiable {
-    enum Kind { case open, openInPhotos, showInFinder, copy, copyFilename, export, review, delete }
+    enum Kind { case open, close, openInPhotos, showInFinder, copy, copyFilename, export, review, delete }
 
     let kind: Kind
     let title: String
@@ -28,8 +28,16 @@ struct ItemAction: Identifiable {
         let nothing = assets.isEmpty ? "Select an item first." : nil
         let isInList = model.viewer == nil && model.review == nil
 
-        var open = ItemAction(kind: .open, title: "Open", problem: nothing) { model.openViewer() }
-        if !isInList { (open.problem, open.isIrrelevant) = ("The item is open already.", true) }
+        // Close takes the place of Open while an item fills the window.
+        let open = if model.viewer != nil {
+            ItemAction(kind: .close, title: "Close") { model.closeViewer() }
+        } else if let review = model.review, review.showsSingle {
+            ItemAction(kind: .close, title: "Close") { review.showsSingle = false }
+        } else if let review = model.review {
+            ItemAction(kind: .open, title: "Open") { review.showsSingle = true }
+        } else {
+            ItemAction(kind: .open, title: "Open", problem: nothing) { model.openViewer() }
+        }
 
         var inPhotos = ItemAction(kind: .openInPhotos, title: "Open in Photos", problem: nothing) {
             if let first { openInPhotos(first) }
