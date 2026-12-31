@@ -70,15 +70,71 @@ final class LibraryModel {
     private var filesRevision = 0
 
     /// Starts review mode with the selected items, in the order they are listed.
-    func startReview() {
-        let selected = selectedAssets
+    func startReview() { startReview(selectedAssets) }
+
+    private func startReview(_ selected: [Asset]) {
         let assets = selected.filter(\.isReviewable)
         guard review == nil, !assets.isEmpty else { return NSSound.beep() }
         viewer = nil
         review = ReviewSession(assets: assets, skippedCount: selected.count - assets.count, library: library) { [weak self] end in
             self?.review = nil
             if case .finished(didDelete: true) = end { self?.load() } else { self?.recheckOriginals() }
+            self?.reviewSentItems()
         }
+    }
+
+    // MARK: - Items sent from Photos
+
+    /// Sent with Edit With in Photos, and not in a review yet.
+    private var sentItems: [EditWithFile] = []
+    /// Whether the library was read again to look for them. They may be newer than the list.
+    private var didReloadForSentItems = false
+
+    /// Reviews the items that Photos made these files for. The files themselves aren't used. Photos may send
+    /// the items in several parts, which all go into one review.
+    func open(files: [URL]) {
+        let sent = files.compactMap(EditWithFile.init)
+        guard !sent.isEmpty else {
+            tell("Only Items from Photos Can Be Opened", "In Photos, select items and choose Image > Edit With > Photos Library Tools to review them.")
+            return
+        }
+        sentItems += sent
+        didReloadForSentItems = false
+        reviewSentItems()
+    }
+
+    /// Does nothing while the list is being read or a review of another library is on. This is called again after.
+    private func reviewSentItems() {
+        guard let url = sentItems.first?.libraryURL else { return }
+        if url.resolvingSymlinksInPath().path != library.url.resolvingSymlinksInPath().path {
+            if review == nil { open(url) }
+            return
+        }
+        guard case .loaded = state, review?.isDeleting != true else {
+            if case .failed = state { sentItems = [] } // The window shows why.
+            return
+        }
+        let ids = Set(sentItems.map(\.assetID))
+        let found = assets.filter { ids.contains($0.id) }.sorted(ascending: sort.ascending, by: sort.column.sortKey)
+        if found.count < ids.count, !didReloadForSentItems {
+            didReloadForSentItems = true
+            return load()
+        }
+        sentItems = []
+        let reviewable = found.filter(\.isReviewable)
+        if let review {
+            review.add(reviewable, skippedCount: ids.count - reviewable.count)
+        } else if reviewable.isEmpty {
+            tell("Nothing to Review", "The items from Photos aren’t in your library, or are deleted already.")
+        } else {
+            startReview(found)
+        }
+    }
+
+    private func tell(_ title: String, _ text: String) {
+        let host = WindowHost()
+        host.window = NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain }
+        Task { await host.ask(title, text, buttons: [.init(title: "OK")]) }
     }
 
     /// Fills the window with the selected item. The arrow keys then go through the whole list, or through
@@ -196,7 +252,10 @@ final class LibraryModel {
                 self.assets = assets
                 totalCount = assets.count
                 await update()
-                if !Task.isCancelled { state = .loaded }
+                if !Task.isCancelled {
+                    state = .loaded
+                    reviewSentItems()
+                }
             case .failure(let error):
                 assets = []
                 totalCount = 0
@@ -215,6 +274,10 @@ final class LibraryModel {
             .compactMap { $0 }
         panel.directoryURL = library.url.deletingLastPathComponent()
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        open(url)
+    }
+
+    private func open(_ url: URL) {
         UserDefaults.standard.set(url.path(percentEncoded: false), forKey: Self.pathKey)
         library = PhotosLibrary(url: url)
         viewer = nil

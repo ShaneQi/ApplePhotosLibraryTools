@@ -7,10 +7,16 @@ extension Asset {
 /// Which items of a review the user wants to keep. Changes nothing in Photos by itself.
 public struct ReviewDecisions: Sendable {
     /// In the order they were listed.
-    public let assets: [Asset]
+    public private(set) var assets: [Asset]
     private var keptIDs: Set<Asset.ID> = []
 
     public init(assets: [Asset]) { self.assets = assets }
+
+    /// Puts items at the end, without a keep mark. Leaves out the ones that are there already.
+    public mutating func add(_ more: [Asset]) {
+        let present = Set(assets.map(\.id))
+        assets += more.filter { !present.contains($0.id) }
+    }
 
     public func isKept(_ id: Asset.ID) -> Bool { keptIDs.contains(id) }
 

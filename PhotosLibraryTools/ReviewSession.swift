@@ -13,7 +13,7 @@ final class ReviewSession {
 
     let library: PhotosLibrary
     /// Selected items left out because they can't be deleted from here.
-    let skippedCount: Int
+    private(set) var skippedCount: Int
     let canDelete: Bool
     let downloads: ReviewDownloads
     private(set) var decisions: ReviewDecisions
@@ -48,6 +48,16 @@ final class ReviewSession {
         if canDelete { downloads.start(assets) { [weak self] in self?.index ?? 0 } }
     }
 
+    /// Adds items at the end, while the user goes on.
+    func add(_ more: [Asset], skippedCount: Int) {
+        let count = assets.count
+        decisions.add(more)
+        self.skippedCount += skippedCount
+        if canDelete, assets.count > count {
+            downloads.start(Array(assets[count...]), offset: count) { [weak self] in self?.index ?? 0 }
+        }
+    }
+
     var assets: [Asset] { decisions.assets }
     var current: Asset { assets[index] }
 
@@ -69,10 +79,9 @@ final class ReviewSession {
 
     func cancel() { onEnd(.cancelled) }
 
-    /// Deletes everything without a keep mark.
-    func finish() {
+    /// Deletes the items the user confirmed. More may have been added since.
+    func finish(deleting unkept: [Asset]) {
         guard !isDeleting else { return }
-        let unkept = decisions.unkept
         guard !unkept.isEmpty else { return onEnd(.finished(didDelete: false)) }
         isDeleting = true
         Task {

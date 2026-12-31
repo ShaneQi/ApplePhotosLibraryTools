@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct PhotosLibraryToolsApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model: LibraryModel
     @State private var server: MCPController
     @AppStorage("showsGrid") private var showsGrid = false
@@ -9,6 +10,7 @@ struct PhotosLibraryToolsApp: App {
     init() {
         let model = LibraryModel()
         _model = State(initialValue: model)
+        AppDelegate.model = model
         _server = State(initialValue: MCPController(model: model))
     }
 
@@ -39,5 +41,15 @@ struct PhotosLibraryToolsApp: App {
             CommandMenu("Item") { ItemCommands(model: model) }
             CommandMenu("MCP Server") { MCPMenu(server: server) }
         }
+    }
+}
+
+/// Receives the files when the user chooses this app under Edit With in Photos.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    static var model: LibraryModel?
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Self.model?.open(files: urls)
     }
 }

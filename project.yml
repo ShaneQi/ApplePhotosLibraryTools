@@ -29,6 +29,7 @@ targets:
         PRODUCT_NAME: PhotosLibraryTools
         PRODUCT_BUNDLE_IDENTIFIER: com.shaneqi.PhotosLibraryTools
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: PhotosLibraryTools/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: Photos Library Tools
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.photography

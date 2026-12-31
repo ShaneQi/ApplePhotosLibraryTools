@@ -132,12 +132,13 @@ struct ReviewView: View {
 
     private func done() {
         // Always asks: items the user never looked at are deleted too.
-        let finish = session.decisions.unkept.isEmpty
+        let unkept = session.decisions.unkept
+        let finish = unkept.isEmpty
             ? WindowHost.Button(title: "Finish Without Deleting")
             : .init(title: session.decisions.isEmpty ? "Delete All" : "Delete All but Kept", isDestructive: true)
         Task {
             let choice = await host.ask(doneTitle, doneMessage, buttons: [finish, .init(title: "Keep Reviewing", isCancel: true)])
-            if choice == 0 { session.finish() }
+            if choice == 0 { session.finish(deleting: unkept) }
         }
     }
 

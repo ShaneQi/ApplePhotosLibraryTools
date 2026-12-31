@@ -21,7 +21,8 @@ final class ReviewDownloads {
     var isRunning: Bool { problem == nil && states.count > failedCount }
 
     private var waiting: [(index: Int, asset: Asset)] = []
-    private var task: Task<Void, Never>?
+    private var tasks: [Task<Void, Never>] = []
+    private var workers = 0
     private let library: PhotosLibrary
 
     /// So that a large review can't fill the disk.
@@ -30,24 +31,28 @@ final class ReviewDownloads {
     init(library: PhotosLibrary) { self.library = library }
 
     /// Always continues with the item closest to the current one, so what the user looks at comes first.
-    func start(_ assets: [Asset], current: @escaping @MainActor () -> Int) {
-        guard task == nil else { return }
-        task = Task {
-            waiting = await Task.detached(priority: .userInitiated) { [library] in
-                assets.enumerated().filter { library.fullURL(for: $0.element) == nil }.map { ($0.offset, $0.element) }
+    /// `offset` is where the first of the items is in the review. Can be called again for more items.
+    func start(_ assets: [Asset], offset: Int = 0, current: @escaping @MainActor () -> Int) {
+        tasks.append(Task {
+            let missing = await Task.detached(priority: .userInitiated) { [library] in
+                assets.enumerated().filter { library.fullURL(for: $0.element) == nil }.map { ($0.offset + offset, $0.element) }
             }.value
-            total = waiting.count
-            states = Dictionary(waiting.map { ($0.asset.id, .waiting) }, uniquingKeysWith: { first, _ in first })
-            await withTaskGroup(of: Void.self) { group in
-                for _ in 0..<3 {
-                    group.addTask { while let asset = await self.next(from: current) { await self.download(asset) } }
-                }
+            guard !Task.isCancelled else { return }
+            waiting += missing.map { (index: $0.0, asset: $0.1) }
+            total += missing.count
+            for (_, asset) in missing { states[asset.id] = .waiting }
+            while workers < 3 {
+                workers += 1
+                tasks.append(Task {
+                    while let asset = next(from: current) { await download(asset) }
+                    workers -= 1
+                })
             }
-        }
+        })
     }
 
     func cancel() {
-        task?.cancel()
+        tasks.forEach { $0.cancel() }
         waiting = []
     }
 

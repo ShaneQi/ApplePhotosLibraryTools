@@ -41,6 +41,9 @@ Select items in the list or grid and choose Review (⇧⌘R) to mark the ones to
 Items that are only in iCloud are downloaded in full while you review, videos included, starting with the one you
 are on. Downloading stops when the review ends, or when less than 5 GB would be left on the disk.
 
+To review items straight from Photos, select them there and choose Image > Edit With > Photos Library Tools. Photos
+makes copies for that, which this app doesn't use or change.
+
 Nothing changes in Photos until you press Done and confirm. Deleted items go to Recently Deleted, through
 PhotoKit, so this only works on the System Photo Library. Everything without a keep mark is deleted, also items
 you didn’t look at.
