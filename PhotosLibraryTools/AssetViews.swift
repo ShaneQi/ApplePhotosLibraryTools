@@ -6,6 +6,13 @@ extension NSEvent {
     }
 }
 
+extension NSView {
+    /// Takes the keyboard, unless something else has it, such as the search field.
+    func takeFreeFocus() {
+        if let window, window.firstResponder === window { window.makeFirstResponder(self) }
+    }
+}
+
 /// Reports the space bar and right-clicks.
 final class AssetTableView: NSTableView {
     var onSpace: (() -> Void)?

@@ -80,10 +80,12 @@ struct AssetGrid: NSViewRepresentable {
                     grid.scrollToItems(at: [anchor], scrollPosition: .centeredVertically)
                 }
             }
-            if isFirst, let first = grid.selectionIndexPaths.min() {
-                // Once the view has its size, show what was selected in the list.
+            if isFirst {
+                // Once the view has its size, carry on from what was selected in the list.
                 DispatchQueue.main.async { [weak grid] in
-                    guard let grid, first.item < grid.numberOfItems(inSection: 0) else { return }
+                    guard let grid else { return }
+                    grid.takeFreeFocus()
+                    guard let first = grid.selectionIndexPaths.min() else { return }
                     grid.scrollToItems(at: [first], scrollPosition: .centeredVertically)
                 }
             }

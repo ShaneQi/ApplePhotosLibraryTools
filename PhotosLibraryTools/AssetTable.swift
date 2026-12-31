@@ -84,7 +84,7 @@ struct AssetTable: NSViewRepresentable {
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
         weak var table: AssetTableView?
         private var parent: AssetTable
-        private var shownRevision = -1
+        private var shownRevision: Int?
         private var isApplyingSelection = false
 
         init(_ parent: AssetTable) { self.parent = parent }
@@ -92,6 +92,7 @@ struct AssetTable: NSViewRepresentable {
         func update(_ new: AssetTable) {
             parent = new
             guard let table else { return }
+            let isFirst = shownRevision == nil
             let needsReload = shownRevision != new.revision
             if needsReload {
                 shownRevision = new.revision
@@ -107,6 +108,16 @@ struct AssetTable: NSViewRepresentable {
                 isApplyingSelection = false
                 // Moving through the viewer selects items that may be out of sight.
                 if !needsReload, rows.count == 1, let row = rows.first { table.scrollRowToVisible(row) }
+            }
+            if isFirst {
+                // Once the view has its size, carry on from what was selected in the grid.
+                DispatchQueue.main.async { [weak table] in
+                    guard let table else { return }
+                    table.takeFreeFocus()
+                    guard let first = table.selectedRowIndexes.first else { return }
+                    let row = table.rect(ofRow: first)
+                    table.scrollToVisible(row.insetBy(dx: 0, dy: min(0, (row.height - table.visibleRect.height) / 2)))
+                }
             }
         }
 
