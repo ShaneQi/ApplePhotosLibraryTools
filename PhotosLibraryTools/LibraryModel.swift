@@ -44,6 +44,12 @@ final class LibraryModel {
         let saved = UserDefaults.standard.string(forKey: Self.pathKey)
         library = PhotosLibrary(url: saved.map { URL(filePath: $0, directoryHint: .isDirectory) } ?? PhotosLibrary.defaultURL)
         load()
+        // Photos may have downloaded or removed some while the user was there.
+        Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification).map({ _ in }) {
+                self?.recheckOriginals()
+            }
+        }
     }
 
     var selectedAssets: [Asset] {
@@ -75,7 +81,27 @@ final class LibraryModel {
         }
     }
 
-    func closeViewer() { viewer = nil }
+    func closeViewer() {
+        viewer = nil
+        // The viewer may have downloaded some.
+        recheckOriginals()
+    }
+
+    /// Updates which originals are on this Mac, without reading the library again.
+    private func recheckOriginals() {
+        let before = assets
+        Task {
+            let changed = await Task.detached(priority: .userInitiated) {
+                Dictionary(before.compactMap { asset in asset.recheckingOriginal().map { (ObjectIdentifier(asset), $0) } },
+                           uniquingKeysWith: { first, _ in first })
+            }.value
+            // The list may have been read again meanwhile. That one is up to date.
+            guard !changed.isEmpty, assets.contains(where: { changed[ObjectIdentifier($0)] != nil }) else { return }
+            assets = assets.map { changed[ObjectIdentifier($0)] ?? $0 }
+            refresh()
+            withExtendedLifetime(before) {}
+        }
+    }
 
     /// What the MCP server may read. During a reload, that is still the previous list.
     func snapshot() throws -> LibrarySnapshot {

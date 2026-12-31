@@ -174,6 +174,25 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
     }
 }
 
+@Test func noticesWhenAnOriginalComesAndGoes() throws {
+    try withLibrary([demo { _ in }]) { library in
+        let asset = try #require(try library.loadAssets().first)
+        let url = try #require(asset.originalURL)
+        #expect(asset.recheckingOriginal() == nil)
+        let aside = library.url.appending(path: "aside")
+        try FileManager.default.moveItem(at: url, to: aside)
+        let missing = try #require(asset.recheckingOriginal())
+        #expect(missing.originalURL == nil)
+        #expect(library.fullURL(for: missing) == nil)
+        try FileManager.default.moveItem(at: aside, to: url)
+        let back = try #require(missing.recheckingOriginal())
+        #expect(back.originalURL == url)
+        // Nothing else may change on the way.
+        func fields(_ asset: Asset) -> [String] { Mirror(reflecting: asset).children.map { "\($0.label ?? ""): \($0.value)" } }
+        #expect(fields(back) == fields(asset))
+    }
+}
+
 @Test func listsEveryTypeThatApplies() throws {
     func types(_ change: (inout DemoLibrary.DemoAsset) -> Void) throws -> [Asset.MediaType] {
         var result: [Asset.MediaType] = []

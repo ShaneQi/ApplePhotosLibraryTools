@@ -150,8 +150,10 @@ public final class Asset: Identifiable, Sendable {
     public let albums: [String]
     public let keywords: [String]
     public let people: [String]
-    /// The original file, when it is on this Mac rather than only in iCloud.
-    public let originalURL: URL?
+    /// Where the original is, or would be once downloaded.
+    let originalPath: String?
+    /// Whether the original was on this Mac, rather than only in iCloud, when last checked.
+    let hasOriginal: Bool
 
     init(
         id: String, filename: String, kind: Kind, types: [MediaType], source: Source, title: String?, caption: String?,
@@ -159,7 +161,7 @@ public final class Asset: Identifiable, Sendable {
         width: Int, height: Int, duration: Double?, fileSize: Int?, typeIdentifier: String?,
         isFavorite: Bool, isHidden: Bool, isTrashed: Bool, isEdited: Bool, isEditedByCamera: Bool, original: Original?,
         isBurst: Bool, coordinate: Coordinate?, camera: Camera, albums: [String], keywords: [String], people: [String],
-        originalURL: URL?
+        originalPath: String?, hasOriginal: Bool
     ) {
         self.id = id
         self.filename = filename
@@ -190,7 +192,30 @@ public final class Asset: Identifiable, Sendable {
         self.albums = albums
         self.keywords = keywords
         self.people = people
-        self.originalURL = originalURL
+        self.originalPath = originalPath
+        self.hasOriginal = hasOriginal
+    }
+
+    /// The original file, when it is on this Mac rather than only in iCloud.
+    public var originalURL: URL? {
+        hasOriginal ? originalPath.map { URL(filePath: $0, directoryHint: .notDirectory) } : nil
+    }
+
+    static func isHere(_ path: String?) -> Bool { path.map { access($0, F_OK) == 0 } ?? false }
+
+    /// Looks for the original again. Returns a new version of the asset if it was downloaded or removed since.
+    public func recheckingOriginal() -> Asset? {
+        let isHere = Self.isHere(originalPath)
+        guard isHere != hasOriginal else { return nil }
+        return Asset(
+            id: id, filename: filename, kind: kind, types: types, source: source, title: title, caption:
+            caption, dateTaken: dateTaken, dateAdded: dateAdded, dateModified: dateModified, dateTrashed:
+            dateTrashed, timeZoneOffset: timeZoneOffset, width: width, height: height, duration: duration,
+            fileSize: fileSize, typeIdentifier: typeIdentifier, isFavorite: isFavorite, isHidden: isHidden,
+            isTrashed: isTrashed, isEdited: isEdited, isEditedByCamera: isEditedByCamera, original:
+            original, isBurst: isBurst, coordinate: coordinate, camera: camera, albums: albums, keywords:
+            keywords, people: people, originalPath: originalPath,
+            hasOriginal: isHere)
     }
 
     public var pixelCount: Int { width * height }

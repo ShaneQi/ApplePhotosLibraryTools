@@ -77,11 +77,7 @@ private struct AssetLoader {
             let source = Asset.Source(bundleScope: row.int(9) ?? 0, isInSharedLibrary: row.bool(38))
             let storedName = row.string(4)
 
-            var originalURL: URL?
-            if let storedName {
-                let path = "\(originals[source]!)/\(row.string(3) ?? "")/\(storedName)"
-                if access(path, F_OK) == 0 { originalURL = URL(filePath: path, directoryHint: .notDirectory) }
-            }
+            let originalPath = storedName.map { "\(originals[source]!)/\(row.string(3) ?? "")/\($0)" }
 
             // -180/-180 is Photos' marker for "no location".
             var coordinate: Asset.Coordinate?
@@ -132,7 +128,8 @@ private struct AssetLoader {
                 albums: (albums[key] ?? []) + sharedAlbum,
                 keywords: row.int(1).flatMap { keywords[$0] } ?? [],
                 people: people[key] ?? [],
-                originalURL: originalURL))
+                originalPath: originalPath,
+                hasOriginal: Asset.isHere(originalPath)))
         }
         return assets
     }
