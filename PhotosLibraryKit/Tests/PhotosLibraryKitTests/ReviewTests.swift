@@ -40,3 +40,20 @@ private func load(_ changes: [(inout DemoLibrary.DemoAsset) -> Void]) throws -> 
     decisions[assets[1].id] = nil
     #expect(decisions.rejected.isEmpty)
 }
+
+@Test func steppingTakesBackTheOppositeDecisionFirst() throws {
+    let assets = try load([{ _ in }])
+    let id = assets[0].id
+    var decisions = ReviewDecisions(assets: assets)
+    func step(_ decision: ReviewDecisions.Decision) -> ReviewDecisions.Decision? {
+        decisions.step(toward: decision, for: id)
+        return decisions[id]
+    }
+    #expect(step(.delete) == .delete)
+    #expect(step(.delete) == .delete)
+    #expect(step(.keep) == nil)
+    #expect(step(.keep) == .keep)
+    #expect(step(.keep) == .keep)
+    #expect(step(.delete) == nil)
+    #expect(step(.delete) == .delete)
+}

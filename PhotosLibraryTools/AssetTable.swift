@@ -39,7 +39,7 @@ struct AssetTable: NSViewRepresentable {
         placeNewColumns(in: table)
         // After autosave, which restores its own sort order: the model's is the one in effect.
         table.sortDescriptors = [NSSortDescriptor(key: sort.column.rawValue, ascending: sort.ascending)]
-        table.previewItem = { [weak coordinator = context.coordinator] in coordinator?.previewItem(row: $0) }
+        table.quickLook.item = { [weak coordinator = context.coordinator] in coordinator?.previewItem(row: $0) }
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
 
@@ -101,7 +101,7 @@ struct AssetTable: NSViewRepresentable {
                 table.selectRowIndexes(rows, byExtendingSelection: false)
                 isApplyingSelection = false
             }
-            table.updateQuickLook()
+            table.quickLook.update()
         }
 
         func previewItem(row: Int) -> QuickLookItem? {
@@ -135,7 +135,7 @@ struct AssetTable: NSViewRepresentable {
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !isApplyingSelection, let table else { return }
             parent.selection = selectedIDs(in: table)
-            table.updateQuickLook()
+            table.quickLook.update()
         }
 
         func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {

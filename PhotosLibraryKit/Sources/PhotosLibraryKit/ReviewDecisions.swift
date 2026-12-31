@@ -19,6 +19,13 @@ public struct ReviewDecisions: Sendable {
         set { decisions[id] = newValue }
     }
 
+    /// Moves one step toward a decision. The opposite decision is taken back first, so changing
+    /// from delete to keep takes two steps.
+    public mutating func step(toward decision: Decision, for id: Asset.ID) {
+        let isOpposite = decisions[id] != nil && decisions[id] != decision
+        decisions[id] = isOpposite ? nil : decision
+    }
+
     public var isEmpty: Bool { decisions.isEmpty }
     public var kept: [Asset] { assets.filter { decisions[$0.id] == .keep } }
     public var rejected: [Asset] { assets.filter { decisions[$0.id] == .delete } }

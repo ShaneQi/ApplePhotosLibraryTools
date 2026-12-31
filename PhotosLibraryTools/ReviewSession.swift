@@ -54,6 +54,11 @@ final class ReviewSession {
         decisions[(asset ?? current).id] = decision
     }
 
+    /// For the arrow keys: takes back the opposite decision before making this one.
+    func step(toward decision: ReviewDecisions.Decision) {
+        if !isDeleting { decisions.step(toward: decision, for: current.id) }
+    }
+
     /// For buttons, where a second click takes the decision back.
     func toggle(_ decision: ReviewDecisions.Decision, for asset: Asset) {
         decide(decisions[asset.id] == decision ? nil : decision, for: asset)

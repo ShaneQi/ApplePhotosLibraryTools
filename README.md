@@ -1,7 +1,7 @@
 # ApplePhotosLibraryTools
 
 **Photos Library Tools** is a macOS app that lists everything in an Apple Photos library: sortable
-columns, search, filters, and an info panel.
+columns, a grid with adjustable tiles, search, filters, and an info panel.
 
 It reads the library's `Photos.sqlite` directly and never writes to it, so it can show things PhotoKit doesn't
 expose, such as titles, keywords, people and file sizes. It never downloads originals from iCloud.
@@ -19,13 +19,13 @@ If macOS denies access, allow the app under System Settings > Privacy & Security
 
 ## Review mode
 
-Select items in the list and choose Review (⇧⌘R) to decide which to keep and which to delete.
+Select items in the list or grid and choose Review (⇧⌘R) to decide which to keep and which to delete.
 
 | | Grid | Single |
 | --- | --- | --- |
 | Move | arrow keys | ← → |
 | Keep / delete | K / D, or the buttons on a tile | ↑ / ↓ |
-| Undecided again | U | U |
+| Undecided again | U | U, or the opposite arrow |
 | Switch view | Return or double-click | Escape |
 | Other | − and + change the tile size | Space plays a video |
 

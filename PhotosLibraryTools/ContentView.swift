@@ -4,6 +4,8 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var model: LibraryModel
     @SceneStorage("showsInspector") private var showsInspector = true
+    @AppStorage("showsGrid") private var showsGrid = false
+    @AppStorage("listTileSize") private var tileSize = 160.0
 
     var body: some View {
         if let review = model.review {
@@ -27,6 +29,25 @@ struct ContentView: View {
             .navigationSubtitle(subtitle)
             .searchable(text: $model.searchText, prompt: "Name, album, person, keyword…")
             .toolbar {
+                // First, so that the switch stays in place when these come and go.
+                if showsGrid {
+                    ToolbarItem {
+                        Slider(value: $tileSize, in: 80...400) { Text("Tile Size") }
+                            .labelsHidden()
+                            .frame(width: 110)
+                            .padding(.horizontal, 8)
+                            .help("Tile size")
+                    }
+                    ToolbarItem { sortMenu }
+                }
+                ToolbarItem {
+                    Picker("View", selection: $showsGrid) {
+                        Label("List", systemImage: "list.bullet").tag(false)
+                        Label("Grid", systemImage: "square.grid.2x2").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .help("Show the items as a list or a grid")
+                }
                 ToolbarItem {
                     Picker("Show", selection: $model.filter) {
                         ForEach(AssetFilter.allCases) { Text($0.rawValue).tag($0) }
@@ -57,15 +78,41 @@ struct ContentView: View {
             ProgressView("Reading library…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loading, .loaded:
-            AssetTable(assets: model.visible, revision: model.revision, library: model.library,
-                       selection: $model.selection, sort: $model.sort)
-                .overlay {
-                    if model.visible.isEmpty {
-                        ContentUnavailableView("Nothing to Show", systemImage: "photo.on.rectangle",
-                                               description: Text("No items match the current filter and search."))
-                    }
+            Group {
+                if showsGrid {
+                    AssetGrid(assets: model.visible, revision: model.revision, library: model.library,
+                              tileSize: tileSize, selection: $model.selection)
+                } else {
+                    AssetTable(assets: model.visible, revision: model.revision, library: model.library,
+                               selection: $model.selection, sort: $model.sort)
                 }
+            }
+            .overlay {
+                if model.visible.isEmpty {
+                    ContentUnavailableView("Nothing to Show", systemImage: "photo.on.rectangle",
+                                           description: Text("No items match the current filter and search."))
+                }
+            }
         }
+    }
+
+    /// The list sorts by its column headers, which the grid doesn't have.
+    private var sortMenu: some View {
+        Menu("Sort", systemImage: "arrow.up.arrow.down") {
+            Picker("Sort By", selection: Binding(
+                get: { model.sort.column },
+                set: { model.sort = AssetSortOrder(column: $0, ascending: $0.sortsAscendingFirst) })
+            ) {
+                ForEach(AssetColumn.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Picker("Order", selection: $model.sort.ascending) {
+                Text("Ascending").tag(true)
+                Text("Descending").tag(false)
+            }
+            .pickerStyle(.inline)
+        }
+        .help("Choose how to sort the items")
     }
 
     private var subtitle: String {

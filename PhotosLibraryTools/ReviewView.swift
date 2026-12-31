@@ -180,8 +180,8 @@ struct ReviewView: View {
         switch event.specialKey {
         case .leftArrow: session.move(by: -1)
         case .rightArrow: session.move(by: 1)
-        case .upArrow: session.showsSingle ? session.decide(.keep) : session.move(by: -session.columns)
-        case .downArrow: session.showsSingle ? session.decide(.delete) : session.move(by: session.columns)
+        case .upArrow: session.showsSingle ? session.step(toward: .keep) : session.move(by: -session.columns)
+        case .downArrow: session.showsSingle ? session.step(toward: .delete) : session.move(by: session.columns)
         case .carriageReturn, .enter: session.showsSingle.toggle()
         default:
             if event.keyCode == 53 { // Escape

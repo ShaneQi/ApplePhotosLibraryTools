@@ -4,6 +4,7 @@ import SwiftUI
 struct PhotosLibraryToolsApp: App {
     @State private var model: LibraryModel
     @State private var server: MCPController
+    @AppStorage("showsGrid") private var showsGrid = false
 
     init() {
         let model = LibraryModel()
@@ -28,6 +29,15 @@ struct PhotosLibraryToolsApp: App {
                 Button("Review Selected Items") { model.startReview() }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                     .disabled(model.review != nil || model.selection.isEmpty)
+            }
+            CommandGroup(before: .toolbar) {
+                Picker("View Items", selection: $showsGrid) {
+                    Text("As List").tag(false).keyboardShortcut("1")
+                    Text("As Grid").tag(true).keyboardShortcut("2")
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                .disabled(model.review != nil)
             }
             InspectorCommands()
             CommandMenu("MCP Server") { MCPMenu(server: server) }
