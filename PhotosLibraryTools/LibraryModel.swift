@@ -56,6 +56,19 @@ final class LibraryModel {
         selection.isEmpty ? [] : visible.filter { selection.contains($0.id) }
     }
 
+    /// What the item menus act on: the item that fills the window, the current one in a review, or else the
+    /// selected ones.
+    var itemsInUse: [Asset] {
+        // Read so that the menu bar looks for files again when this changes.
+        _ = filesRevision
+        if let review { return [review.current] }
+        if let viewer { return [viewer.current] }
+        return selectedAssets
+    }
+
+    /// Changes when files may have been downloaded or removed.
+    private var filesRevision = 0
+
     /// Starts review mode with the selected items, in the order they are listed.
     func startReview() {
         let selected = selectedAssets
@@ -88,7 +101,8 @@ final class LibraryModel {
     }
 
     /// Updates which originals are on this Mac, without reading the library again.
-    private func recheckOriginals() {
+    func recheckOriginals() {
+        filesRevision += 1
         let before = assets
         Task {
             let changed = await Task.detached(priority: .userInitiated) {

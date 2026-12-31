@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 
 // MARK: - Dialogs
@@ -84,4 +85,67 @@ struct KeyMonitor: NSViewRepresentable {
             return handle?(event) ?? false
         }
     }
+}
+
+// MARK: - Right-clicks
+
+/// Opens a menu for right-clicks anywhere in the view's area, whatever is on top. A video player would
+/// otherwise keep them.
+struct RightClickMenu: NSViewRepresentable {
+    let make: () -> NSMenu?
+
+    func makeNSView(context: Context) -> MonitorView { MonitorView() }
+
+    func updateNSView(_ view: MonitorView, context: Context) {
+        view.make = make
+    }
+
+    static func dismantleNSView(_ view: MonitorView, coordinator: ()) { view.stop() }
+
+    final class MonitorView: NSView {
+        var make: (() -> NSMenu?)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
+                MainActor.assumeIsolated { self?.used(event) ?? false } ? nil : event
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+
+        private func used(_ event: NSEvent) -> Bool {
+            guard event.type == .rightMouseDown || event.modifierFlags.contains(.control),
+                  let window, event.window === window, window.attachedSheet == nil,
+                  bounds.contains(convert(event.locationInWindow, from: nil)), let menu = make?() else { return false }
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return true
+        }
+    }
+}
+
+// MARK: - Video
+
+/// SwiftUI's own `VideoPlayer` crashes the app as soon as it shows.
+struct PlayerView: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .floating
+        view.player = player
+        return view
+    }
+
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if view.player !== player { view.player = player }
+    }
+
+    static func dismantleNSView(_ view: AVPlayerView, coordinator: ()) { view.player = nil }
 }

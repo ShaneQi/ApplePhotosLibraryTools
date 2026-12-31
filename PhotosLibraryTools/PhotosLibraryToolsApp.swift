@@ -25,10 +25,6 @@ struct PhotosLibraryToolsApp: App {
                 Button("Reload") { model.load() }
                     .keyboardShortcut("r")
                     .disabled(model.review != nil)
-                Divider()
-                Button("Review Selected Items") { model.startReview() }
-                    .keyboardShortcut("r", modifiers: [.command, .shift])
-                    .disabled(model.review != nil || model.selection.isEmpty)
             }
             CommandGroup(before: .toolbar) {
                 Picker("View Items", selection: $showsGrid) {
@@ -40,6 +36,7 @@ struct PhotosLibraryToolsApp: App {
                 .disabled(model.review != nil)
             }
             InspectorCommands()
+            CommandMenu("Item") { ItemCommands(model: model) }
             CommandMenu("MCP Server") { MCPMenu(server: server) }
         }
     }

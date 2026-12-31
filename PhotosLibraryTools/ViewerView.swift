@@ -1,4 +1,4 @@
-import AVKit
+import AVFoundation
 import PhotosLibraryKit
 import SwiftUI
 
@@ -30,6 +30,7 @@ final class ViewerSession {
 /// it isn't here. Videos can be large, so those only download when played.
 struct ViewerView: View {
     let session: ViewerSession
+    let onDownload: () -> Void
     let onClose: () -> Void
     @State private var host = WindowHost()
     @State private var loaded: (id: Asset.ID, image: NSImage?)?
@@ -47,7 +48,7 @@ struct ViewerView: View {
         ZStack {
             Color.black
             if let player {
-                VideoPlayer(player: player)
+                PlayerView(player: player)
             } else if let image = (loaded?.id == asset.id ? loaded?.image : nil) ?? ImageLoader.bestCached(asset) {
                 Image(nsImage: image).resizable().scaledToFit()
                     .accessibilityLabel(asset.filename)
@@ -156,6 +157,7 @@ struct ViewerView: View {
             guard !Task.isCancelled else { return }
             loaded = (asset.id, image)
             download = nil
+            onDownload()
         } catch {
             if !Task.isCancelled { download = (asset.id, .failed(error.localizedDescription)) }
         }

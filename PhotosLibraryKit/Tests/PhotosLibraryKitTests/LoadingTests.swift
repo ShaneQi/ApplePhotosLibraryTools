@@ -177,12 +177,12 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
 @Test func previewIsTheLargestOneHere() throws {
     try withLibrary([demo { $0.hasOriginal = false }]) { library in
         let asset = try #require(try library.loadAssets().first)
+        #expect(library.fullURL(for: asset) == nil)
         for url in library.previewURLs(for: asset).reversed() {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data().write(to: url)
             #expect(library.previewURL(for: asset) == url)
         }
-        #expect(library.fullURL(for: asset) == nil)
     }
 }
 
@@ -197,6 +197,8 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
         #expect(missing.originalURL == nil)
         #expect(library.fullURL(for: missing) == nil)
         try FileManager.default.moveItem(at: aside, to: url)
+        // Files are looked up as they are now, not as they were when last checked.
+        #expect(library.fullURL(for: missing) == url)
         let back = try #require(missing.recheckingOriginal())
         #expect(back.originalURL == url)
         // Nothing else may change on the way.

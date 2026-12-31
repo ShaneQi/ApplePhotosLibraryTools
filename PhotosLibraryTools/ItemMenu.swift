@@ -1,61 +1,88 @@
 import AppKit
 import PhotosLibraryKit
+import SwiftUI
 
-/// The menu for right-clicking the selected items in the list or grid.
+/// What can be done with the items in use. The right-click menus and the menu bar both show these.
 @MainActor
-enum ItemMenu {
-    static func make(for model: LibraryModel) -> NSMenu? {
-        let assets = model.selectedAssets
-        guard let first = assets.first else { return nil }
+struct ItemAction: Identifiable {
+    enum Kind { case open, openInPhotos, showInFinder, copy, copyFilename, export, review }
+
+    let kind: Kind
+    let title: String
+    /// Why it can't be done now.
+    var problem: String?
+    /// Whether right-click menus leave it out, rather than showing it as unavailable.
+    var isIrrelevant = false
+    let run: () -> Void
+
+    nonisolated var id: Kind { kind }
+
+    /// In groups, always all of them.
+    static func groups(for model: LibraryModel) -> [[ItemAction]] {
+        let assets = model.itemsInUse
         let library = model.library
+        let first = assets.first
         let isOne = assets.count == 1
+        let isMany = assets.count > 1
         let count = assets.count.formatted()
+        let nothing = assets.isEmpty ? "Select an item first." : nil
+        let isInList = model.viewer == nil && model.review == nil
 
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        menu.addItem(Item("Open") { model.openViewer() })
-        let inPhotos = Item("Open in Photos") { openInPhotos(first) }
-        if !isOne {
-            inPhotos.disable("Photos can only open one item at a time.")
-        } else if !SystemPhotos.isSystemLibrary(library) {
+        var open = ItemAction(kind: .open, title: "Open", problem: nothing) { model.openViewer() }
+        if !isInList { (open.problem, open.isIrrelevant) = ("The item is open already.", true) }
+
+        var inPhotos = ItemAction(kind: .openInPhotos, title: "Open in Photos", problem: nothing) {
+            if let first { openInPhotos(first) }
+        }
+        if isMany {
+            inPhotos.problem = "Photos can only open one item at a time."
+        } else if isOne, !SystemPhotos.isSystemLibrary(library) {
             // Photos would look for the item in its own library.
-            inPhotos.disable("This library isn’t the System Photo Library.")
-        }
-        menu.addItem(inPhotos)
-        // For one item only: every file is in another folder, so Finder would open a window for each.
-        if isOne {
-            let full = library.fullURL(for: first)
-            let file = full ?? library.previewURL(for: first)
-            let show = Item(full == nil ? "Show Preview in Finder" : "Show in Finder") {
-                if let file { NSWorkspace.shared.activateFileViewerSelecting([file]) }
-            }
-            if file == nil { show.disable("There is no file for this item on this Mac.") }
-            menu.addItem(show)
+            inPhotos.problem = "This library isn’t the System Photo Library."
         }
 
-        menu.addItem(.separator())
-        let copy = Item(isOne ? "Copy" : "Copy \(count) Items") { copyFiles(assets, library) }
-        let export = Item(isOne ? "Export…" : "Export \(count) Items…") { export(assets, library) }
-        if !assets.allSatisfy({ library.fullURL(for: $0) != nil }) {
-            let reason = isOne ? "The full version isn’t on this Mac." : "Some full versions aren’t on this Mac."
-            copy.disable(reason)
-            export.disable(reason)
+        let full = isOne ? first.flatMap(library.fullURL) : nil
+        let file = full ?? (isOne ? first.flatMap(library.previewURL) : nil)
+        var show = ItemAction(kind: .showInFinder, title: isOne && full == nil ? "Show Preview in Finder" : "Show in Finder",
+                              problem: nothing) {
+            if let file { NSWorkspace.shared.activateFileViewerSelecting([file]) }
         }
-        menu.addItem(copy)
-        menu.addItem(Item(isOne ? "Copy Filename" : "Copy Filenames") {
+        if isMany {
+            // Every file is in another folder, so Finder would open a window for each.
+            (show.problem, show.isIrrelevant) = ("Finder can only show one item at a time.", true)
+        } else if isOne, file == nil {
+            show.problem = "There is no file for this item on this Mac."
+        }
+
+        var filesProblem = nothing
+        if isOne, full == nil {
+            filesProblem = MissingFiles.one.errorDescription
+        } else if isMany, assets.count <= 500, !assets.allSatisfy({ library.fullURL(for: $0) != nil }) {
+            // Looking for more files than that takes too long here. Copying checks again anyway.
+            filesProblem = MissingFiles.some.errorDescription
+        }
+        let copy = ItemAction(kind: .copy, title: isMany ? "Copy \(count) Items" : "Copy", problem: filesProblem) {
+            copyFiles(assets, library)
+        }
+        let copyName = ItemAction(kind: .copyFilename, title: isMany ? "Copy Filenames" : "Copy Filename", problem: nothing) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(assets.map(\.filename).joined(separator: "\n"), forType: .string)
-        })
-        menu.addItem(export)
-
-        // Reviewing is for choosing between items.
-        if !isOne {
-            menu.addItem(.separator())
-            let review = Item("Review \(count) Items…") { model.startReview() }
-            if !assets.contains(where: \.isReviewable) { review.disable("These items can’t be deleted from here.") }
-            menu.addItem(review)
         }
-        return menu
+        let export = ItemAction(kind: .export, title: isMany ? "Export \(count) Items…" : "Export…", problem: filesProblem) {
+            export(assets, library)
+        }
+
+        var review = ItemAction(kind: .review, title: isMany ? "Review \(count) Items…" : "Review…", problem: nothing) {
+            model.startReview()
+        }
+        // Reviewing is for choosing between items.
+        review.isIrrelevant = !isMany
+        if !isInList {
+            review.problem = "Go back to the list to review items."
+        } else if !assets.isEmpty, !assets.contains(where: \.isReviewable) {
+            review.problem = "These items can’t be deleted from here."
+        }
+        return [[open, inPhotos, show], [copy, copyName, export], [review]]
     }
 
     private static func openInPhotos(_ asset: Asset) {
@@ -100,30 +127,80 @@ enum ItemMenu {
     }
 
     private static func copy(_ assets: [Asset], _ library: PhotosLibrary, to folder: URL) async throws -> [URL] {
-        try await Task.detached(priority: .userInitiated) { try library.copyFiles(of: assets, to: folder) }.value
+        try await Task.detached(priority: .userInitiated) {
+            guard assets.allSatisfy({ library.fullURL(for: $0) != nil }) else {
+                throw assets.count == 1 ? MissingFiles.one : .some
+            }
+            return try library.copyFiles(of: assets, to: folder)
+        }.value
     }
 
     private static func show(_ error: any Error) {
         NSAlert(error: error).runModal()
     }
 
+    private enum MissingFiles: LocalizedError {
+        case one, some
+
+        var errorDescription: String? {
+            switch self {
+            case .one: "The full version isn’t on this Mac."
+            case .some: "Some full versions aren’t on this Mac."
+            }
+        }
+    }
+}
+
+/// The right-click menu for the items in use.
+@MainActor
+enum ItemMenu {
+    static func make(for model: LibraryModel) -> NSMenu? {
+        guard !model.itemsInUse.isEmpty else { return nil }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for group in ItemAction.groups(for: model).map({ $0.filter { !$0.isIrrelevant } }) where !group.isEmpty {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
+            for action in group { menu.addItem(Item(action.title, problem: action.problem, handler: action.run)) }
+        }
+        return menu
+    }
+
     private final class Item: NSMenuItem {
         private let handler: () -> Void
 
-        init(_ title: String, handler: @escaping () -> Void) {
+        init(_ title: String, problem: String?, handler: @escaping () -> Void) {
             self.handler = handler
             super.init(title: title, action: #selector(run), keyEquivalent: "")
             target = self
+            isEnabled = problem == nil
+            toolTip = problem
         }
 
         @available(*, unavailable)
         required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        func disable(_ reason: String) {
-            isEnabled = false
-            toolTip = reason
-        }
-
         @objc private func run() { handler() }
+    }
+}
+
+/// The same actions in the menu bar, where all of them always show.
+struct ItemCommands: View {
+    let model: LibraryModel
+
+    var body: some View {
+        let groups = ItemAction.groups(for: model)
+        ForEach(groups.indices, id: \.self) { index in
+            if index > 0 { Divider() }
+            ForEach(groups[index]) { action in
+                let button = Button(action.title) { action.run() }
+                    .disabled(action.problem != nil)
+                    .help(action.problem ?? "")
+                if action.kind == .review {
+                    button.keyboardShortcut("r", modifiers: [.command, .shift])
+                } else {
+                    button
+                }
+            }
+        }
     }
 }

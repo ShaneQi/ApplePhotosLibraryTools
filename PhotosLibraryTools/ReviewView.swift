@@ -1,9 +1,11 @@
-import AVKit
+import AVFoundation
 import PhotosLibraryKit
 import SwiftUI
 
 struct ReviewView: View {
     @Bindable var session: ReviewSession
+    /// Right-clicking the item that fills the window.
+    let onMenu: () -> NSMenu?
     @AppStorage("reviewTileSize") private var tileSize = 220.0
     @State private var host = WindowHost()
     @State private var confirmsCancel = false
@@ -15,6 +17,7 @@ struct ReviewView: View {
             Divider()
             if session.showsSingle {
                 ReviewSingleView(session: session, player: player)
+                    .background(RightClickMenu(make: onMenu))
             } else {
                 ReviewGrid(session: session, tileSize: tileSize)
             }
@@ -337,7 +340,7 @@ private struct ReviewSingleView: View {
         ZStack {
             Color.black
             if let player {
-                VideoPlayer(player: player)
+                PlayerView(player: player)
             } else if let image = (loaded?.id == asset.id ? loaded?.image : nil) ?? ImageLoader.bestCached(asset) {
                 Image(nsImage: image).resizable().scaledToFit()
                     .accessibilityLabel(asset.filename)

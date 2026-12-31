@@ -24,6 +24,7 @@ arrow keys go through the list, or through the selected items if there are sever
 iCloud is downloaded and then shown in full. A video plays with Return, and downloads first if needed.
 
 Right-click items to open one in Photos or show its file in Finder, copy or export the full files, copy the filenames, or review several.
+The Item menu in the menu bar has the same actions.
 
 ## Review mode
 

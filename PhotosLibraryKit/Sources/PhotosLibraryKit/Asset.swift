@@ -150,7 +150,6 @@ public final class Asset: Identifiable, Sendable {
     public let albums: [String]
     public let keywords: [String]
     public let people: [String]
-    /// Where the original is, or would be once downloaded.
     let originalPath: String?
     /// Whether the original was on this Mac, rather than only in iCloud, when last checked.
     let hasOriginal: Bool
@@ -198,8 +197,11 @@ public final class Asset: Identifiable, Sendable {
 
     /// The original file, when it is on this Mac rather than only in iCloud.
     public var originalURL: URL? {
-        hasOriginal ? originalPath.map { URL(filePath: $0, directoryHint: .notDirectory) } : nil
+        hasOriginal ? expectedOriginalURL : nil
     }
+
+    /// Where the original is, or would be once downloaded.
+    var expectedOriginalURL: URL? { originalPath.map { URL(filePath: $0, directoryHint: .notDirectory) } }
 
     static func isHere(_ path: String?) -> Bool { path.map { access($0, F_OK) == 0 } ?? false }
 

@@ -9,7 +9,7 @@ struct ContentView: View {
 
     var body: some View {
         if let review = model.review {
-            ReviewView(session: review)
+            ReviewView(session: review) { ItemMenu.make(for: model) }
                 .frame(minWidth: 760, minHeight: 400)
                 .navigationTitle("Review")
                 .navigationSubtitle("")
@@ -18,7 +18,10 @@ struct ContentView: View {
             list
                 .toolbar(model.viewer == nil ? .automatic : .hidden, for: .windowToolbar)
                 .overlay {
-                    if let viewer = model.viewer { ViewerView(session: viewer) { model.closeViewer() } }
+                    if let viewer = model.viewer { 
+                        ViewerView(session: viewer, onDownload: { model.recheckOriginals() }, onClose: { model.closeViewer() })
+                            .background(RightClickMenu { ItemMenu.make(for: model) })
+                    }
                 }
         }
     }

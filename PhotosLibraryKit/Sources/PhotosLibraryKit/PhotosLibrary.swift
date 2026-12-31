@@ -61,7 +61,7 @@ public struct PhotosLibrary: Sendable, Equatable {
     /// original because they include the user's edits.
     public func previewURLs(for asset: Asset) -> [URL] {
         var urls = [derivative(nil, "_1_102_o.jpeg", asset), derivative(nil, "_1_105_c.jpeg", asset)]
-        if !asset.kind.isVideo, let original = asset.originalURL { urls.append(original) }
+        if !asset.kind.isVideo, let original = asset.expectedOriginalURL { urls.append(original) }
         urls.append(thumbnailURL(for: asset))
         return urls
     }
@@ -114,7 +114,7 @@ public struct PhotosLibrary: Sendable, Equatable {
             urls += suffixes.map { renderURL($0, asset.id, asset.source) }
         }
         // An edited photo's original lacks the edits, so without a finished version the full photo isn't here.
-        if let original = asset.originalURL, asset.kind.isVideo || !asset.isEdited { urls.append(original) }
+        if let original = asset.expectedOriginalURL, asset.kind.isVideo || !asset.isEdited { urls.append(original) }
         return urls
     }
 
