@@ -9,7 +9,7 @@ enum ImageLoader {
         case thumbnail = 80
         case tile = 480
         case largeTile = 1_200
-        /// Enough for a full screen.
+        /// Enough for a window as large as the screen.
         case full = 3_200
     }
 

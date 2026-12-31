@@ -5,33 +5,24 @@ import SwiftUI
 struct ReviewView: View {
     @Bindable var session: ReviewSession
     @AppStorage("reviewTileSize") private var tileSize = 220.0
-    @State private var window: NSWindow?
     @State private var confirmsDone = false
     @State private var confirmsCancel = false
     @State private var player: AVPlayer?
-    /// Whether this view made the window full screen, and so should undo it.
-    @State private var madeFullScreen = false
 
     var body: some View {
         VStack(spacing: 0) {
             bar
             Divider()
-            if session.isFullScreen {
+            if session.showsSingle {
                 ReviewSingleView(session: session, player: player)
             } else {
                 ReviewGrid(session: session, tileSize: tileSize)
             }
         }
-        .background(KeyMonitor(window: $window, handle: handle))
+        .background(KeyMonitor(handle: handle))
         .onChange(of: session.index) { stopPlaying() }
-        .onChange(of: session.isFullScreen) {
-            stopPlaying()
-            updateWindow()
-        }
-        .onDisappear {
-            stopPlaying()
-            if madeFullScreen, let window, window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
-        }
+        .onChange(of: session.showsSingle) { stopPlaying() }
+        .onDisappear { stopPlaying() }
         .confirmationDialog(doneTitle, isPresented: $confirmsDone) {
             let rejected = session.decisions.rejected.count, undecided = session.decisions.undecided.count
             if rejected > 0 {
@@ -71,15 +62,15 @@ struct ReviewView: View {
         HStack(spacing: 12) {
             Button("Cancel") { cancel() }
                 .help("Leave review mode without deleting anything")
-            Picker("View", selection: $session.isFullScreen) {
+            Picker("View", selection: $session.showsSingle) {
                 Label("Grid", systemImage: "square.grid.2x2").tag(false)
-                Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right").tag(true)
+                Label("Single", systemImage: "photo").tag(true)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
             .help("Switch views (Return or Escape)")
-            if !session.isFullScreen {
+            if !session.showsSingle {
                 Slider(value: $tileSize, in: 100...600) {
                     Text("Tile size")
                 } minimumValueLabel: {
@@ -123,8 +114,8 @@ struct ReviewView: View {
                     Text("\(session.skippedCount) left out: already deleted, or not in your library")
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(session.isFullScreen ? "↑ keep   ↓ delete   ←→ move   U undecided   Esc grid"
-                                              : "K keep   D delete   U undecided   ↩ full screen")
+                    Text(session.showsSingle ? "↑ keep   ↓ delete   ←→ move   U undecided   Esc grid"
+                                              : "K keep   D delete   U undecided   ↩ single")
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -189,19 +180,19 @@ struct ReviewView: View {
         switch event.specialKey {
         case .leftArrow: session.move(by: -1)
         case .rightArrow: session.move(by: 1)
-        case .upArrow: session.isFullScreen ? session.decide(.keep) : session.move(by: -session.columns)
-        case .downArrow: session.isFullScreen ? session.decide(.delete) : session.move(by: session.columns)
-        case .carriageReturn, .enter: session.isFullScreen.toggle()
+        case .upArrow: session.showsSingle ? session.decide(.keep) : session.move(by: -session.columns)
+        case .downArrow: session.showsSingle ? session.decide(.delete) : session.move(by: session.columns)
+        case .carriageReturn, .enter: session.showsSingle.toggle()
         default:
             if event.keyCode == 53 { // Escape
-                if session.isFullScreen { session.isFullScreen = false } else { cancel() }
+                if session.showsSingle { session.showsSingle = false } else { cancel() }
                 return true
             }
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "k": session.decide(.keep)
             case "d": session.decide(.delete)
             case "u": session.decide(nil)
-            case " ": if session.isFullScreen { togglePlaying() } else { session.isFullScreen = true }
+            case " ": if session.showsSingle { togglePlaying() } else { session.showsSingle = true }
             case "-": tileSize = max(100, tileSize / 1.25)
             case "=", "+": tileSize = min(600, tileSize * 1.25)
             default: return false
@@ -210,19 +201,7 @@ struct ReviewView: View {
         return true
     }
 
-    // MARK: - Full screen and playback
-
-    private func updateWindow() {
-        guard let window else { return }
-        let isFull = window.styleMask.contains(.fullScreen)
-        if session.isFullScreen, !isFull {
-            madeFullScreen = true
-            window.toggleFullScreen(nil)
-        } else if !session.isFullScreen, isFull, madeFullScreen {
-            madeFullScreen = false
-            window.toggleFullScreen(nil)
-        }
-    }
+    // MARK: - Playback
 
     private func togglePlaying() {
         if let player {
@@ -258,7 +237,7 @@ private struct ReviewGrid: View {
                                    isLarge: tileSize > 240)
                             .frame(height: tileSize)
                             // Two clicks open it; the first one selects without waiting to see if there is another.
-                            .onTapGesture(count: 2) { session.isFullScreen = true }
+                            .onTapGesture(count: 2) { session.showsSingle = true }
                             .simultaneousGesture(TapGesture().onEnded { session.select(index) })
                             .id(asset.id)
                     }
@@ -363,7 +342,7 @@ private struct DecisionButton: View {
     }
 }
 
-// MARK: - Full screen
+// MARK: - Single item
 
 private struct ReviewSingleView: View {
     let session: ReviewSession
@@ -446,28 +425,24 @@ private struct ReviewSingleView: View {
 
 /// Sees key presses before the focused control does, so the arrows work whatever was clicked last.
 private struct KeyMonitor: NSViewRepresentable {
-    @Binding var window: NSWindow?
     let handle: (NSEvent) -> Bool
 
     func makeNSView(context: Context) -> MonitorView { MonitorView() }
 
     func updateNSView(_ view: MonitorView, context: Context) {
         view.handle = handle
-        view.onWindow = { window = $0 }
     }
 
     static func dismantleNSView(_ view: MonitorView, coordinator: ()) { view.stop() }
 
     final class MonitorView: NSView {
         var handle: ((NSEvent) -> Bool)?
-        var onWindow: ((NSWindow?) -> Void)?
         private var monitor: Any?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             stop()
-            guard let window else { return }
-            DispatchQueue.main.async { [weak self] in self?.onWindow?(window) }
+            guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 MainActor.assumeIsolated { self?.used(event) ?? false } ? nil : event
             }

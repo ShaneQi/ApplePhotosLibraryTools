@@ -16,7 +16,8 @@ final class ReviewSession {
     let canDelete: Bool
     private(set) var decisions: ReviewDecisions
     private(set) var index = 0
-    var isFullScreen = false
+    /// Whether one item fills the window, rather than the grid.
+    var showsSingle = false
     /// How many tiles fit in a row, for moving up and down.
     var columns = 1
     private(set) var isDeleting = false

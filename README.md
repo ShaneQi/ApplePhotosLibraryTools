@@ -21,7 +21,7 @@ If macOS denies access, allow the app under System Settings > Privacy & Security
 
 Select items in the list and choose Review (⇧⌘R) to decide which to keep and which to delete.
 
-| | Grid | Full screen |
+| | Grid | Single |
 | --- | --- | --- |
 | Move | arrow keys | ← → |
 | Keep / delete | K / D, or the buttons on a tile | ↑ / ↓ |
