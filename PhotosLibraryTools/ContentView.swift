@@ -14,7 +14,12 @@ struct ContentView: View {
                 .navigationTitle("Review")
                 .navigationSubtitle("")
         } else {
+            // On top of the list rather than in its place, so the list stays where it was.
             list
+                .toolbar(model.viewer == nil ? .automatic : .hidden, for: .windowToolbar)
+                .overlay {
+                    if let viewer = model.viewer { ViewerView(session: viewer) { model.closeViewer() } }
+                }
         }
     }
 
@@ -81,10 +86,10 @@ struct ContentView: View {
             Group {
                 if showsGrid {
                     AssetGrid(assets: model.visible, revision: model.revision, library: model.library,
-                              tileSize: tileSize, selection: $model.selection)
+                              tileSize: tileSize, selection: $model.selection) { model.openViewer() }
                 } else {
                     AssetTable(assets: model.visible, revision: model.revision, library: model.library,
-                               selection: $model.selection, sort: $model.sort)
+                               selection: $model.selection, sort: $model.sort) { model.openViewer() }
                 }
             }
             .overlay {

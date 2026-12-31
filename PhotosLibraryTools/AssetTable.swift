@@ -10,11 +10,13 @@ struct AssetTable: NSViewRepresentable {
     let library: PhotosLibrary
     @Binding var selection: Set<Asset.ID>
     @Binding var sort: AssetSortOrder
+    /// The space bar.
+    let onOpen: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let table = QuickLookTableView()
+        let table = AssetTableView()
         table.style = .fullWidth
         table.usesAlternatingRowBackgroundColors = true
         table.allowsMultipleSelection = true
@@ -39,7 +41,7 @@ struct AssetTable: NSViewRepresentable {
         placeNewColumns(in: table)
         // After autosave, which restores its own sort order: the model's is the one in effect.
         table.sortDescriptors = [NSSortDescriptor(key: sort.column.rawValue, ascending: sort.ascending)]
-        table.quickLook.item = { [weak coordinator = context.coordinator] in coordinator?.previewItem(row: $0) }
+        table.onSpace = { [weak coordinator = context.coordinator] in coordinator?.open() }
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
 
@@ -77,7 +79,7 @@ struct AssetTable: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
-        weak var table: QuickLookTableView?
+        weak var table: AssetTableView?
         private var parent: AssetTable
         private var shownRevision = -1
         private var isApplyingSelection = false
@@ -100,13 +102,12 @@ struct AssetTable: NSViewRepresentable {
                 isApplyingSelection = true
                 table.selectRowIndexes(rows, byExtendingSelection: false)
                 isApplyingSelection = false
+                // Moving through the viewer selects items that may be out of sight.
+                if !needsReload, rows.count == 1, let row = rows.first { table.scrollRowToVisible(row) }
             }
-            table.quickLook.update()
         }
 
-        func previewItem(row: Int) -> QuickLookItem? {
-            parent.assets.indices.contains(row) ? QuickLookItem(parent.assets[row], in: parent.library) : nil
-        }
+        func open() { parent.onOpen() }
 
         private func selectedIDs(in table: NSTableView) -> Set<Asset.ID> {
             Set(table.selectedRowIndexes.compactMap { parent.assets.indices.contains($0) ? parent.assets[$0].id : nil })
@@ -135,7 +136,6 @@ struct AssetTable: NSViewRepresentable {
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !isApplyingSelection, let table else { return }
             parent.selection = selectedIDs(in: table)
-            table.quickLook.update()
         }
 
         func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {

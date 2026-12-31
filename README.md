@@ -4,7 +4,7 @@
 columns, a grid with adjustable tiles, search, filters, and an info panel.
 
 It reads the library's `Photos.sqlite` directly and never writes to it, so it can show things PhotoKit doesn't
-expose, such as titles, keywords, people and file sizes. It never downloads originals from iCloud.
+expose, such as titles, keywords, people and file sizes. Browsing uses only what is on this Mac.
 
 ## Build
 
@@ -16,6 +16,12 @@ xcodegen && open PhotosLibraryTools.xcodeproj
 
 The app opens `~/Pictures/Photos Library.photoslibrary` by default; use File > Open Library… for another.
 If macOS denies access, allow the app under System Settings > Privacy & Security > Full Disk Access.
+
+## Viewing items
+
+Press Space in the list or grid to fill the window with the selected item, and Space or Escape to go back. The
+arrow keys go through the list, or through the selected items if there are several. A photo that is only in
+iCloud is downloaded and then shown in full. A video plays with Return, and downloads first if needed.
 
 ## Review mode
 

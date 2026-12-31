@@ -66,20 +66,14 @@ public struct PhotosLibrary: Sendable, Equatable {
         return urls
     }
 
-    /// The best local file to show in Quick Look: with the user's edits, and playable for a video.
-    /// Falls back to a smaller picture when the original is only in iCloud.
-    public func quickLookURL(for asset: Asset) -> URL? {
-        Self.firstExisting(mediaURLs(for: asset) + previewURLs(for: asset))
+    /// The full photo or video, with the user's edits, if it is on this Mac rather than only in iCloud.
+    public func fullURL(for asset: Asset) -> URL? {
+        mediaURLs(for: asset).first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
     }
 
     /// Local pictures with the most detail, best first, with the user's edits. For a video, its poster.
     public func fullSizeURLs(for asset: Asset) -> [URL] {
         (asset.kind.isVideo ? [] : mediaURLs(for: asset)) + previewURLs(for: asset)
-    }
-
-    /// The local file to play for a video, with the user's edits if they are on this Mac.
-    public func videoURL(for asset: Asset) -> URL? {
-        asset.kind.isVideo ? Self.firstExisting(mediaURLs(for: asset)) : nil
     }
 
     /// Where the full photo or video would be, best first.
@@ -89,13 +83,9 @@ public struct PhotosLibrary: Sendable, Equatable {
             let suffixes = asset.kind.isVideo ? ["_2_0_a.mov"] : ["_1_201_a.heic", "_1_201_a.jpeg"]
             urls += suffixes.map { renderURL($0, asset.id, asset.source) }
         }
-        // An edited photo's original lacks the edits, so there Photos' own previews come first.
+        // An edited photo's original lacks the edits, so without a finished version the full photo isn't here.
         if let original = asset.originalURL, asset.kind.isVideo || !asset.isEdited { urls.append(original) }
         return urls
-    }
-
-    private static func firstExisting(_ urls: [URL]) -> URL? {
-        urls.first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
     }
 
     func editsURL(for asset: Asset) -> URL { editsURL(id: asset.id, source: asset.source) }
@@ -109,16 +99,23 @@ public struct PhotosLibrary: Sendable, Equatable {
 
     /// Decodes the first of these images that exists, scaled down to fit.
     public static func decodeImage(_ urls: [URL], maxPixels: Int) -> CGImage? {
-        let options = [
+        for url in urls {
+            if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+               let image = decode(source, maxPixels: maxPixels) { return image }
+        }
+        return nil
+    }
+
+    public static func decodeImage(_ data: Data, maxPixels: Int) -> CGImage? {
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap { decode($0, maxPixels: maxPixels) }
+    }
+
+    private static func decode(_ source: CGImageSource, maxPixels: Int) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixels,
-        ] as CFDictionary
-        for url in urls {
-            if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) { return image }
-        }
-        return nil
+        ] as CFDictionary)
     }
 
     private func derivative(_ folder: String?, _ suffix: String, _ asset: Asset) -> URL {

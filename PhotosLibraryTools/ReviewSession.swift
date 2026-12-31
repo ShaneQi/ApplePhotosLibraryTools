@@ -36,7 +36,7 @@ final class ReviewSession {
         self.skippedCount = skippedCount
         self.library = library
         self.onEnd = onEnd
-        canDelete = PhotosDeleter.canDelete(from: library)
+        canDelete = SystemPhotos.isSystemLibrary(library)
     }
 
     var assets: [Asset] { decisions.assets }
@@ -74,7 +74,7 @@ final class ReviewSession {
         Task {
             defer { isDeleting = false }
             do {
-                switch try await PhotosDeleter.delete(rejected, from: library) {
+                switch try await SystemPhotos.delete(rejected, from: library) {
                 case .cancelled: break
                 case .deleted(let skipped) where skipped.isEmpty: onEnd(.finished(didDelete: true))
                 case .deleted(let skipped):
@@ -85,7 +85,7 @@ final class ReviewSession {
                         end: .finished(didDelete: skipped.count < rejected.count))
                 }
             } catch {
-                message = Message(title: "Can’t Delete", text: error.localizedDescription)
+                message = Message(title: "Can’t Delete", text: "\(error.localizedDescription) Nothing was deleted.")
             }
         }
     }

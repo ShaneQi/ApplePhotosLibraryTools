@@ -134,7 +134,7 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
     }
 }
 
-@Test func quickLookPrefersEditedThenOriginalThenPreview() throws {
+@Test func fullFileIsTheEditedOneOrTheOriginalButNeverAPreview() throws {
     func name(_ files: [String], _ change: (inout DemoLibrary.DemoAsset) -> Void) throws -> String? {
         let asset = demo(change)
         var result: String?
@@ -147,16 +147,16 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
                 try Data().write(to: url)
             }
             let loaded = try #require(try library.loadAssets().first)
-            result = library.quickLookURL(for: loaded)?.lastPathComponent.replacingOccurrences(of: asset.uuid, with: "")
+            result = library.fullURL(for: loaded)?.lastPathComponent.replacingOccurrences(of: asset.uuid, with: "")
         }
         return result
     }
     let preview = "_1_105_c.jpeg"
     #expect(try name([preview]) { _ in } == ".heic")
-    #expect(try name([preview]) { $0.hasOriginal = false } == preview)
+    #expect(try name([preview]) { $0.hasOriginal = false } == nil)
     #expect(try name([]) { $0.hasOriginal = false } == nil)
     #expect(try name([preview, "_1_201_a.jpeg"]) { $0.edited = true } == "_1_201_a.jpeg")
-    #expect(try name([preview]) { $0.edited = true } == preview)
+    #expect(try name([preview]) { $0.edited = true } == nil)
     #expect(try name(["_2_0_a.mov"]) { ($0.edited, $0.kind, $0.filename) = (true, 1, "a.MOV") } == "_2_0_a.mov")
     #expect(try name([preview]) { ($0.edited, $0.kind, $0.filename) = (true, 1, "a.MOV") } == ".mov")
 }

@@ -21,6 +21,8 @@ final class LibraryModel {
     var selection: Set<Asset.ID> = []
     /// Set while in review mode.
     private(set) var review: ReviewSession?
+    /// Set while one item fills the window.
+    private(set) var viewer: ViewerSession?
 
     var filter = AssetFilter.library { didSet { if filter != oldValue { refresh() } } }
     var searchText = "" { didSet { if searchText != oldValue { refresh() } } }
@@ -53,11 +55,27 @@ final class LibraryModel {
         let selected = selectedAssets
         let assets = selected.filter(\.isReviewable)
         guard review == nil, !assets.isEmpty else { return NSSound.beep() }
+        viewer = nil
         review = ReviewSession(assets: assets, skippedCount: selected.count - assets.count, library: library) { [weak self] end in
             self?.review = nil
             if case .finished(didDelete: true) = end { self?.load() }
         }
     }
+
+    /// Fills the window with the selected item. The arrow keys then go through the whole list, or through
+    /// the selected items if there are several.
+    func openViewer() {
+        guard review == nil, viewer == nil else { return }
+        let selected = selectedAssets
+        guard let first = selected.first else { return }
+        if selected.count > 1 {
+            viewer = ViewerSession(assets: selected, index: 0, library: library)
+        } else if let index = visible.firstIndex(where: { $0.id == first.id }) {
+            viewer = ViewerSession(assets: visible, index: index, library: library) { [weak self] in self?.selection = [$0.id] }
+        }
+    }
+
+    func closeViewer() { viewer = nil }
 
     /// What the MCP server may read. During a reload, that is still the previous list.
     func snapshot() throws -> LibrarySnapshot {
@@ -109,6 +127,7 @@ final class LibraryModel {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         UserDefaults.standard.set(url.path(percentEncoded: false), forKey: Self.pathKey)
         library = PhotosLibrary(url: url)
+        viewer = nil
         selection = []
         assets = []
         totalCount = 0

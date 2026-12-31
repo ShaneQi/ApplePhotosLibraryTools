@@ -10,11 +10,13 @@ struct AssetGrid: NSViewRepresentable {
     let library: PhotosLibrary
     let tileSize: Double
     @Binding var selection: Set<Asset.ID>
+    /// The space bar.
+    let onOpen: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let grid = QuickLookCollectionView()
+        let grid = AssetCollectionView()
         grid.collectionViewLayout = FillingGridLayout()
         grid.isSelectable = true
         grid.allowsMultipleSelection = true
@@ -22,7 +24,7 @@ struct AssetGrid: NSViewRepresentable {
         grid.backgroundColors = [.controlBackgroundColor]
         grid.register(AssetGridItem.self, forItemWithIdentifier: AssetGridItem.identifier)
         grid.setAccessibilityLabel("Photos and videos")
-        grid.quickLook.item = { [weak coordinator = context.coordinator] in coordinator?.previewItem(at: $0) }
+        grid.onSpace = { [weak coordinator = context.coordinator] in coordinator?.open() }
         grid.dataSource = context.coordinator
         grid.delegate = context.coordinator
         context.coordinator.grid = grid
@@ -39,7 +41,7 @@ struct AssetGrid: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSCollectionViewDataSource, NSCollectionViewDelegateFlowLayout {
-        weak var grid: QuickLookCollectionView?
+        weak var grid: AssetCollectionView?
         private var parent: AssetGrid
         private var shownRevision: Int?
         private var shownTileSize = 0.0
@@ -60,6 +62,10 @@ struct AssetGrid: NSViewRepresentable {
                 grid.selectionIndexPaths = new.selection.isEmpty ? [] : Set(
                     new.assets.indices.filter { new.selection.contains(new.assets[$0].id) }
                         .map { IndexPath(item: $0, section: 0) })
+                // Moving through the viewer selects items that may be out of sight.
+                if !needsReload, grid.selectionIndexPaths.count == 1 {
+                    grid.scrollToItems(at: grid.selectionIndexPaths, scrollPosition: .nearestHorizontalEdge)
+                }
             }
             if shownTileSize != new.tileSize {
                 let anchor = isFirst ? nil : anchorItem(in: grid)
@@ -78,7 +84,6 @@ struct AssetGrid: NSViewRepresentable {
                     grid.scrollToItems(at: [first], scrollPosition: .centeredVertically)
                 }
             }
-            grid.quickLook.update()
         }
 
         /// The item to keep in view while the tiles change size: a selected one, else the middle one.
@@ -90,9 +95,7 @@ struct AssetGrid: NSViewRepresentable {
                 ?? (visible.isEmpty ? nil : visible[visible.count / 2])
         }
 
-        func previewItem(at index: Int) -> QuickLookItem? {
-            parent.assets.indices.contains(index) ? QuickLookItem(parent.assets[index], in: parent.library) : nil
-        }
+        func open() { parent.onOpen() }
 
         private func selectedIDs(in grid: NSCollectionView) -> Set<Asset.ID> {
             Set(grid.selectionIndexPaths.compactMap {
@@ -123,7 +126,6 @@ struct AssetGrid: NSViewRepresentable {
         private func selectionChanged() {
             guard let grid else { return }
             parent.selection = selectedIDs(in: grid)
-            grid.quickLook.update()
         }
     }
 }
