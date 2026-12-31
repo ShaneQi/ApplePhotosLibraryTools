@@ -12,6 +12,8 @@ struct AssetTable: NSViewRepresentable {
     @Binding var sort: AssetSortOrder
     /// The space bar.
     let onOpen: () -> Void
+    /// Right-clicking, once the item is selected.
+    let onMenu: () -> NSMenu?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -42,6 +44,7 @@ struct AssetTable: NSViewRepresentable {
         // After autosave, which restores its own sort order: the model's is the one in effect.
         table.sortDescriptors = [NSSortDescriptor(key: sort.column.rawValue, ascending: sort.ascending)]
         table.onSpace = { [weak coordinator = context.coordinator] in coordinator?.open() }
+        table.onMenu = { [weak coordinator = context.coordinator] in coordinator?.menu() }
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
 
@@ -108,6 +111,8 @@ struct AssetTable: NSViewRepresentable {
         }
 
         func open() { parent.onOpen() }
+
+        func menu() -> NSMenu? { parent.onMenu() }
 
         private func selectedIDs(in table: NSTableView) -> Set<Asset.ID> {
             Set(table.selectedRowIndexes.compactMap { parent.assets.indices.contains($0) ? parent.assets[$0].id : nil })

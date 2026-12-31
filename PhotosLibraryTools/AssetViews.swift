@@ -6,18 +6,32 @@ extension NSEvent {
     }
 }
 
-/// Reports the space bar.
+/// Reports the space bar and right-clicks.
 final class AssetTableView: NSTableView {
     var onSpace: (() -> Void)?
+    /// Makes the menu for the selected items.
+    var onMenu: (() -> NSMenu?)?
 
     override func keyDown(with event: NSEvent) {
         if !event.isPlainSpace { super.keyDown(with: event) } else if !event.isARepeat { onSpace?() }
     }
+
+    /// Selects the item first if it isn't yet, as Photos does.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0 else { return nil }
+        if !selectedRowIndexes.contains(row) { selectRowIndexes([row], byExtendingSelection: false) }
+        window?.makeFirstResponder(self)
+        return onMenu?()
+    }
 }
 
-/// Selects ranges with Shift, moves across rows with the arrow keys, and reports the space bar.
+/// Selects ranges with Shift, moves across rows with the arrow keys, and reports the space bar
+/// and right-clicks.
 final class AssetCollectionView: NSCollectionView {
     var onSpace: (() -> Void)?
+    /// Makes the menu for the selected items.
+    var onMenu: (() -> NSMenu?)?
 
     /// The layout asks for the width while it is still changing, so let it ask again afterwards.
     override func setFrameSize(_ newSize: NSSize) {
@@ -56,6 +70,19 @@ final class AssetCollectionView: NSCollectionView {
         } else if !moveAcrossRows(event) {
             super.keyDown(with: event)
         }
+    }
+
+    /// Selects the item first if it isn't yet, as Photos does.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let clicked = indexPathForItem(at: convert(event.locationInWindow, from: nil)) else { return nil }
+        if !selectionIndexPaths.contains(clicked) {
+            anchor = clicked.item
+            selectionIndexPaths = [clicked]
+            // Setting the selection doesn't tell the delegate.
+            delegate?.collectionView?(self, didSelectItemsAt: [clicked])
+        }
+        window?.makeFirstResponder(self)
+        return onMenu?()
     }
 
     /// Left and right go on to the row before or after. On its own, `NSCollectionView` stops at the row's end.

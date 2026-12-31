@@ -12,6 +12,8 @@ struct AssetGrid: NSViewRepresentable {
     @Binding var selection: Set<Asset.ID>
     /// The space bar.
     let onOpen: () -> Void
+    /// Right-clicking, once the item is selected.
+    let onMenu: () -> NSMenu?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -25,6 +27,7 @@ struct AssetGrid: NSViewRepresentable {
         grid.register(AssetGridItem.self, forItemWithIdentifier: AssetGridItem.identifier)
         grid.setAccessibilityLabel("Photos and videos")
         grid.onSpace = { [weak coordinator = context.coordinator] in coordinator?.open() }
+        grid.onMenu = { [weak coordinator = context.coordinator] in coordinator?.menu() }
         grid.dataSource = context.coordinator
         grid.delegate = context.coordinator
         context.coordinator.grid = grid
@@ -96,6 +99,8 @@ struct AssetGrid: NSViewRepresentable {
         }
 
         func open() { parent.onOpen() }
+
+        func menu() -> NSMenu? { parent.onMenu() }
 
         private func selectedIDs(in grid: NSCollectionView) -> Set<Asset.ID> {
             Set(grid.selectionIndexPaths.compactMap {

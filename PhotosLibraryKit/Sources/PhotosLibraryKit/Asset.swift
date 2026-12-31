@@ -194,4 +194,7 @@ public final class Asset: Identifiable, Sendable {
     }
 
     public var pixelCount: Int { width * height }
+
+    /// Opens the item in the Photos app. Photos uses this form itself, but Apple doesn't document it.
+    public var photosAppURL: URL { URL(string: "photos://asset?identifier=\(id)/L0/001")! }
 }

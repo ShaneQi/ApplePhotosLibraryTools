@@ -161,6 +161,19 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
     #expect(try name([preview]) { ($0.edited, $0.kind, $0.filename) = (true, 1, "a.MOV") } == ".mov")
 }
 
+@Test func copiesFilesUnderTheirNamesWithoutReplacingAny() throws {
+    try withLibrary([demo { $0.filename = "a.HEIC" }, demo { $0.filename = "a.HEIC" }, demo { $0.hasOriginal = false }]) { library in
+        let folder = library.url.appending(path: "copies")
+        let assets = try library.loadAssets()
+        let names = { (urls: [URL]) in Set(urls.map(\.lastPathComponent)) }
+        #expect(names(try library.copyFiles(of: assets, to: folder)) == ["a.HEIC", "a 2.HEIC"])
+        #expect(names(try library.copyFiles(of: assets, to: folder)) == ["a 3.HEIC", "a 4.HEIC"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 4)
+        let asset = try #require(assets.first)
+        #expect(asset.photosAppURL.absoluteString == "photos://asset?identifier=\(asset.id)/L0/001")
+    }
+}
+
 @Test func listsEveryTypeThatApplies() throws {
     func types(_ change: (inout DemoLibrary.DemoAsset) -> Void) throws -> [Asset.MediaType] {
         var result: [Asset.MediaType] = []

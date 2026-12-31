@@ -23,6 +23,8 @@ Press Space in the list or grid to fill the window with the selected item, and S
 arrow keys go through the list, or through the selected items if there are several. A photo that is only in
 iCloud is downloaded and then shown in full. A video plays with Return, and downloads first if needed.
 
+Right-click items to open one in Photos, copy or export the full files, copy the filenames, or start a review.
+
 ## Review mode
 
 Select items in the list or grid and choose Review (⇧⌘R) to decide which to keep and which to delete.

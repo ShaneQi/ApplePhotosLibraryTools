@@ -86,10 +86,12 @@ struct ContentView: View {
             Group {
                 if showsGrid {
                     AssetGrid(assets: model.visible, revision: model.revision, library: model.library,
-                              tileSize: tileSize, selection: $model.selection) { model.openViewer() }
+                              tileSize: tileSize, selection: $model.selection,
+                              onOpen: { model.openViewer() }, onMenu: { ItemMenu.make(for: model) })
                 } else {
                     AssetTable(assets: model.visible, revision: model.revision, library: model.library,
-                               selection: $model.selection, sort: $model.sort) { model.openViewer() }
+                               selection: $model.selection, sort: $model.sort,
+                               onOpen: { model.openViewer() }, onMenu: { ItemMenu.make(for: model) })
                 }
             }
             .overlay {
