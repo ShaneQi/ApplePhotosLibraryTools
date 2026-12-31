@@ -30,7 +30,7 @@ Select items in the list or grid and choose Review (⇧⌘R) to decide which to 
 | Other | − and + change the tile size | Space plays a video |
 
 Nothing changes in Photos until you press Done and confirm. Deleted items go to Recently Deleted, through
-PhotoKit, so this only works on the System Photo Library. Undecided items stay unless you choose to include them.
+PhotoKit, so this only works on the System Photo Library. Undecided items stay.
 
 ## MCP server
 

@@ -66,11 +66,9 @@ final class ReviewSession {
 
     func cancel() { onEnd(.cancelled) }
 
-    func finish(deletingUndecided: Bool) {
+    func finish() {
         guard !isDeleting else { return }
-        let rejected = decisions.assets.filter {
-            decisions[$0.id] == .delete || (deletingUndecided && decisions[$0.id] == nil)
-        }
+        let rejected = decisions.rejected
         guard !rejected.isEmpty else { return onEnd(.finished(didDelete: false)) }
         isDeleting = true
         Task {

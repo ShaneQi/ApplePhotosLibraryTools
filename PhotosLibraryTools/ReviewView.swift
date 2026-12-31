@@ -5,7 +5,7 @@ import SwiftUI
 struct ReviewView: View {
     @Bindable var session: ReviewSession
     @AppStorage("reviewTileSize") private var tileSize = 220.0
-    @State private var confirmsDone = false
+    @State private var host = WindowHost()
     @State private var confirmsCancel = false
     @State private var player: AVPlayer?
 
@@ -19,40 +19,22 @@ struct ReviewView: View {
                 ReviewGrid(session: session, tileSize: tileSize)
             }
         }
-        .background(KeyMonitor(handle: handle))
+        .background(KeyMonitor(host: host, handle: handle))
         .onChange(of: session.index) { stopPlaying() }
         .onChange(of: session.showsSingle) { stopPlaying() }
         .onDisappear { stopPlaying() }
-        .confirmationDialog(doneTitle, isPresented: $confirmsDone) {
-            let rejected = session.decisions.rejected.count, undecided = session.decisions.undecided.count
-            if rejected > 0 {
-                Button(undecided > 0 ? "Delete \(rejected) Marked" : "Delete \(rejected)", role: .destructive) {
-                    session.finish(deletingUndecided: false)
-                }
-            } else {
-                Button("Finish Without Deleting") { session.finish(deletingUndecided: false) }
-            }
-            if undecided > 0 {
-                Button("Delete \(rejected + undecided), Including Undecided", role: .destructive) {
-                    session.finish(deletingUndecided: true)
-                }
-            }
-            Button("Keep Reviewing", role: .cancel) {}
-        } message: {
-            Text(doneMessage)
-        }
         .confirmationDialog("Leave Without Deleting Anything?", isPresented: $confirmsCancel) {
             Button("Discard Decisions", role: .destructive) { session.cancel() }
             Button("Keep Reviewing", role: .cancel) {}
         } message: {
             Text("Your keep and delete marks will be lost.")
         }
-        .alert(session.message?.title ?? "", isPresented: Binding(
-            get: { session.message != nil }, set: { if !$0 { session.dismissMessage() } })
-        ) {
-            Button("OK") {}
-        } message: {
-            Text(session.message?.text ?? "")
+        .onChange(of: session.message?.title) {
+            guard let message = session.message else { return }
+            Task {
+                await host.ask(message.title, message.text, buttons: [.init(title: "OK")])
+                session.dismissMessage()
+            }
         }
     }
 
@@ -129,9 +111,14 @@ struct ReviewView: View {
     private func done() {
         // With every item decided and none shared, the confirmation macOS shows is enough.
         if session.decisions.undecided.isEmpty && sharedCount == 0 {
-            session.finish(deletingUndecided: false)
-        } else {
-            confirmsDone = true
+            session.finish()
+            return
+        }
+        let finish = session.decisions.rejected.isEmpty
+            ? WindowHost.Button(title: "Finish Without Deleting") : .init(title: "Delete Marked", isDestructive: true)
+        Task {
+            let choice = await host.ask(doneTitle, doneMessage, buttons: [finish, .init(title: "Keep Reviewing", isCancel: true)])
+            if choice == 0 { session.finish() }
         }
     }
 
@@ -140,9 +127,9 @@ struct ReviewView: View {
         if session.decisions.isEmpty { session.cancel() } else { confirmsCancel = true }
     }
 
-    /// How many Shared Library items Done could delete.
+    /// How many Shared Library items Done would delete.
     private var sharedCount: Int {
-        (session.decisions.rejected + session.decisions.undecided).count { $0.source == .sharedLibrary }
+        session.decisions.rejected.count { $0.source == .sharedLibrary }
     }
 
     private var doneTitle: String {
@@ -158,17 +145,12 @@ struct ReviewView: View {
         let decisions = session.decisions
         var parts: [String] = []
         if !decisions.undecided.isEmpty {
-            parts.append("Undecided: \(decisions.undecided.count). These stay in Photos unless you include them.")
+            parts.append("Undecided: \(decisions.undecided.count). These stay in Photos.")
         }
-        let shared = decisions.rejected.count { $0.source == .sharedLibrary }
-        let sharedUndecided = sharedCount - shared
-        if shared > 0 {
-            parts.append("Shared Library items among the marked: \(shared). They will be deleted for everyone in it.")
+        if sharedCount > 0 {
+            parts.append("Shared Library items among the marked: \(sharedCount). They will be deleted for everyone in it.")
         }
-        if sharedUndecided > 0 {
-            parts.append("Shared Library items among the undecided: \(sharedUndecided). If included, they will be deleted for everyone in it.")
-        }
-        parts.append("Deleted items go to Recently Deleted in Photos.")
+        if !decisions.rejected.isEmpty { parts.append("Deleted items go to Recently Deleted in Photos.") }
         return parts.joined(separator: "\n\n")
     }
 
@@ -421,13 +403,48 @@ private struct ReviewSingleView: View {
     }
 }
 
+// MARK: - Dialogs
+
+/// Shows alerts on the review's window. SwiftUI's own dialogs keep the text from the first time they were
+/// shown, which could announce the wrong number of deletions.
+@MainActor
+private final class WindowHost {
+    struct Button {
+        let title: String
+        var isDestructive = false
+        var isCancel = false
+    }
+
+    weak var window: NSWindow?
+
+    /// Returns the index of the button pressed, or nil if the alert couldn't be shown.
+    @discardableResult
+    func ask(_ title: String, _ text: String, buttons: [Button]) async -> Int? {
+        guard let window, window.attachedSheet == nil else { return nil }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        for button in buttons {
+            let added = alert.addButton(withTitle: button.title)
+            if button.isDestructive {
+                added.hasDestructiveAction = true
+                added.keyEquivalent = "" // Return shouldn't delete.
+            }
+            if button.isCancel { added.keyEquivalent = "\u{1b}" }
+        }
+        let response = await alert.beginSheetModal(for: window)
+        return response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+    }
+}
+
 // MARK: - Keyboard
 
 /// Sees key presses before the focused control does, so the arrows work whatever was clicked last.
 private struct KeyMonitor: NSViewRepresentable {
+    let host: WindowHost
     let handle: (NSEvent) -> Bool
 
-    func makeNSView(context: Context) -> MonitorView { MonitorView() }
+    func makeNSView(context: Context) -> MonitorView { MonitorView(host: host) }
 
     func updateNSView(_ view: MonitorView, context: Context) {
         view.handle = handle
@@ -437,11 +454,21 @@ private struct KeyMonitor: NSViewRepresentable {
 
     final class MonitorView: NSView {
         var handle: ((NSEvent) -> Bool)?
+        private let host: WindowHost
         private var monitor: Any?
+
+        init(host: WindowHost) {
+            self.host = host
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             stop()
+            host.window = window
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 MainActor.assumeIsolated { self?.used(event) ?? false } ? nil : event
