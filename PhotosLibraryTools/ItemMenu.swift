@@ -99,6 +99,12 @@ struct ItemAction: Identifiable {
         return [[open, inPhotos, show], [copy, copyName, export], [review], [delete]]
     }
 
+    /// Without a menu. Beeps if it can't be done now.
+    static func perform(_ kind: Kind, for model: LibraryModel) {
+        let action = groups(for: model).joined().first { $0.kind == kind }
+        if let action, action.problem == nil { action.run() } else { NSSound.beep() }
+    }
+
     private static func openInPhotos(_ asset: Asset) {
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Photos") else { return NSSound.beep() }
         NSWorkspace.shared.open([asset.photosAppURL], withApplicationAt: app, configuration: .init()) { @Sendable _, error in
@@ -216,8 +222,7 @@ enum ItemShortcuts {
         default: return false
         }
         guard !event.isARepeat else { return true }
-        let action = ItemAction.groups(for: model).joined().first { $0.kind == kind }
-        if let action, action.problem == nil { action.run() } else { NSSound.beep() }
+        ItemAction.perform(kind, for: model)
         return true
     }
 }

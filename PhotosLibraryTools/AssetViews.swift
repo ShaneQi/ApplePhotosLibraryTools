@@ -13,9 +13,9 @@ extension NSView {
     }
 }
 
-/// Reports the space bar, double-clicks and right-clicks.
+/// Reports the space bar and right-clicks.
 final class AssetTableView: NSTableView {
-    /// The space bar or a double-click.
+    /// The space bar.
     var onOpen: (() -> Void)?
     /// Makes the menu for the selected items.
     var onMenu: (() -> NSMenu?)?
@@ -37,8 +37,9 @@ final class AssetTableView: NSTableView {
 /// Selects ranges with Shift, moves across rows with the arrow keys, and reports the space bar,
 /// double-clicks and right-clicks.
 final class AssetCollectionView: NSCollectionView {
-    /// The space bar or a double-click.
+    /// The space bar.
     var onOpen: (() -> Void)?
+    var onDoubleClick: (() -> Void)?
     /// Makes the menu for the selected items.
     var onMenu: (() -> NSMenu?)?
 
@@ -59,7 +60,7 @@ final class AssetCollectionView: NSCollectionView {
         guard modifiers == .shift, let clicked else {
             super.mouseDown(with: event)
             if modifiers != .shift { anchor = clicked }
-            if event.clickCount == 2, modifiers.isEmpty, clicked != nil { onOpen?() }
+            if event.clickCount == 2, modifiers.isEmpty, clicked != nil { onDoubleClick?() }
             return
         }
         // After moving with the arrow keys, the range starts at the item they reached.

@@ -10,8 +10,9 @@ struct AssetTable: NSViewRepresentable {
     let library: PhotosLibrary
     @Binding var selection: Set<Asset.ID>
     @Binding var sort: AssetSortOrder
-    /// The space bar or a double-click.
+    /// The space bar.
     let onOpen: () -> Void
+    let onDoubleClick: () -> Void
     /// Right-clicking, once the item is selected.
     let onMenu: () -> NSMenu?
 
@@ -127,7 +128,7 @@ struct AssetTable: NSViewRepresentable {
 
         @objc func doubleClicked() {
             // Not for the column headers or the empty space below the rows.
-            if let table, table.clickedRow >= 0 { open() }
+            if let table, table.clickedRow >= 0 { parent.onDoubleClick() }
         }
 
         func menu() -> NSMenu? { parent.onMenu() }
