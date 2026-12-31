@@ -2,32 +2,48 @@ import AppKit
 import PhotosLibraryKit
 
 /// Decodes local images off the main thread. Never downloads anything.
+@MainActor
 enum ImageLoader {
-    @MainActor private static let thumbnails: NSCache<NSString, NSImage> = {
-        let cache = NSCache<NSString, NSImage>()
-        cache.countLimit = 2_000
-        return cache
+    /// The longest side in pixels. Smallest first.
+    enum Size: Int, CaseIterable {
+        case thumbnail = 80
+        case tile = 480
+        case largeTile = 1_200
+        /// Enough for a full screen.
+        case full = 3_200
+    }
+
+    private static let caches: [Size: NSCache<NSString, NSImage>] = {
+        func cache(megabytes: Int) -> NSCache<NSString, NSImage> {
+            let cache = NSCache<NSString, NSImage>()
+            cache.totalCostLimit = megabytes << 20
+            return cache
+        }
+        return [.thumbnail: cache(megabytes: 50), .tile: cache(megabytes: 200),
+                .largeTile: cache(megabytes: 300), .full: cache(megabytes: 400)]
     }()
 
-    @MainActor static func cachedThumbnail(_ asset: Asset) -> NSImage? {
-        thumbnails.object(forKey: asset.id as NSString)
+    static func cached(_ asset: Asset, _ size: Size) -> NSImage? {
+        caches[size]?.object(forKey: asset.id as NSString)
     }
 
-    @MainActor static func thumbnail(_ asset: Asset, in library: PhotosLibrary) async -> NSImage? {
-        if let cached = cachedThumbnail(asset) { return cached }
-        let image = await load([library.thumbnailURL(for: asset)], maxPixels: 80)
-        if let image { thumbnails.setObject(image, forKey: asset.id as NSString) }
-        return image
+    static func bestCached(_ asset: Asset) -> NSImage? {
+        Size.allCases.reversed().lazy.compactMap { cached(asset, $0) }.first
     }
 
-    static func preview(_ asset: Asset, in library: PhotosLibrary) async -> NSImage? {
-        await load(library.previewURLs(for: asset), maxPixels: 1_200)
-    }
-
-    private static func load(_ urls: [URL], maxPixels: Int) async -> NSImage? {
+    static func image(_ asset: Asset, _ size: Size, in library: PhotosLibrary) async -> NSImage? {
+        if let cached = cached(asset, size) { return cached }
+        let urls = switch size {
+        case .thumbnail: [library.thumbnailURL(for: asset)]
+        case .tile, .largeTile: library.previewURLs(for: asset)
+        case .full: library.fullSizeURLs(for: asset)
+        }
         let decoded = await Task.detached(priority: .userInitiated) {
-            PhotosLibrary.decodeImage(urls, maxPixels: maxPixels)
+            PhotosLibrary.decodeImage(urls, maxPixels: size.rawValue)
         }.value
-        return decoded.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
+        guard let decoded else { return nil }
+        let image = NSImage(cgImage: decoded, size: NSSize(width: decoded.width, height: decoded.height))
+        caches[size]?.setObject(image, forKey: asset.id as NSString, cost: decoded.bytesPerRow * decoded.height)
+        return image
     }
 }

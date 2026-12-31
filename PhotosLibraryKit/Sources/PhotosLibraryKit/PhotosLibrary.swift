@@ -69,6 +69,21 @@ public struct PhotosLibrary: Sendable, Equatable {
     /// The best local file to show in Quick Look: with the user's edits, and playable for a video.
     /// Falls back to a smaller picture when the original is only in iCloud.
     public func quickLookURL(for asset: Asset) -> URL? {
+        Self.firstExisting(mediaURLs(for: asset) + previewURLs(for: asset))
+    }
+
+    /// Local pictures with the most detail, best first, with the user's edits. For a video, its poster.
+    public func fullSizeURLs(for asset: Asset) -> [URL] {
+        (asset.kind.isVideo ? [] : mediaURLs(for: asset)) + previewURLs(for: asset)
+    }
+
+    /// The local file to play for a video, with the user's edits if they are on this Mac.
+    public func videoURL(for asset: Asset) -> URL? {
+        asset.kind.isVideo ? Self.firstExisting(mediaURLs(for: asset)) : nil
+    }
+
+    /// Where the full photo or video would be, best first.
+    private func mediaURLs(for asset: Asset) -> [URL] {
         var urls: [URL] = []
         if asset.isEdited {
             let suffixes = asset.kind.isVideo ? ["_2_0_a.mov"] : ["_1_201_a.heic", "_1_201_a.jpeg"]
@@ -76,8 +91,11 @@ public struct PhotosLibrary: Sendable, Equatable {
         }
         // An edited photo's original lacks the edits, so there Photos' own previews come first.
         if let original = asset.originalURL, asset.kind.isVideo || !asset.isEdited { urls.append(original) }
-        urls += previewURLs(for: asset)
-        return urls.first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+        return urls
+    }
+
+    private static func firstExisting(_ urls: [URL]) -> URL? {
+        urls.first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
     }
 
     func editsURL(for asset: Asset) -> URL { editsURL(id: asset.id, source: asset.source) }

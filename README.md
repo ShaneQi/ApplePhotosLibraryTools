@@ -3,7 +3,7 @@
 **Photos Library Tools** is a macOS app that lists everything in an Apple Photos library: sortable
 columns, search, filters, and an info panel.
 
-It reads the library's `Photos.sqlite` directly and read-only, so it can show things PhotoKit doesn't
+It reads the library's `Photos.sqlite` directly and never writes to it, so it can show things PhotoKit doesn't
 expose, such as titles, keywords, people and file sizes. It never downloads originals from iCloud.
 
 ## Build
@@ -16,6 +16,21 @@ xcodegen && open PhotosLibraryTools.xcodeproj
 
 The app opens `~/Pictures/Photos Library.photoslibrary` by default; use File > Open Library… for another.
 If macOS denies access, allow the app under System Settings > Privacy & Security > Full Disk Access.
+
+## Review mode
+
+Select items in the list and choose Review (⇧⌘R) to decide which to keep and which to delete.
+
+| | Grid | Full screen |
+| --- | --- | --- |
+| Move | arrow keys | ← → |
+| Keep / delete | K / D, or the buttons on a tile | ↑ / ↓ |
+| Undecided again | U | U |
+| Switch view | Return or double-click | Escape |
+| Other | − and + change the tile size | Space plays a video |
+
+Nothing changes in Photos until you press Done and confirm. Deleted items go to Recently Deleted, through
+PhotoKit, so this only works on the System Photo Library. Undecided items stay unless you choose to include them.
 
 ## MCP server
 

@@ -31,7 +31,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Photos Library Tools
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.photography
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Photos Library Tools lists the photos and videos in your Photos library.
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Photos Library Tools deletes the items you choose in review mode from your Photos library.
         # Sign to run locally (ad-hoc), no Apple developer team needed.
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"

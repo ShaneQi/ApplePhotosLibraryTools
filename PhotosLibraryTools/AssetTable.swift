@@ -218,13 +218,13 @@ private final class AssetCell: NSTableCellView {
         guard let thumbnail, assetID != asset.id || thumbnail.image == nil else { return }
         assetID = asset.id
         task?.cancel()
-        thumbnail.image = ImageLoader.cachedThumbnail(asset)
+        thumbnail.image = ImageLoader.cached(asset, .thumbnail)
         guard thumbnail.image == nil else { return }
         task = Task { [weak self] in
             // Skip rows that are only flying past during a fast scroll.
             try? await Task.sleep(for: .milliseconds(40))
             guard !Task.isCancelled else { return }
-            let image = await ImageLoader.thumbnail(asset, in: library)
+            let image = await ImageLoader.image(asset, .thumbnail, in: library)
             guard let self, self.assetID == asset.id else { return }
             self.thumbnail?.image = image
         }

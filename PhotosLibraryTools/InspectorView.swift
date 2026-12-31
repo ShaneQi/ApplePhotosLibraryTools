@@ -108,7 +108,7 @@ private struct AssetInspector: View {
             if !Task.isCancelled { edits = (asset.id, value) }
         }
         .task(id: asset.id) {
-            let image = await ImageLoader.preview(asset, in: library)
+            let image = await ImageLoader.image(asset, .largeTile, in: library)
             if !Task.isCancelled { preview = (asset.id, image) }
         }
     }

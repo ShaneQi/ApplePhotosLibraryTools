@@ -20,8 +20,14 @@ struct PhotosLibraryToolsApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Open Library…") { model.chooseLibrary() }
                     .keyboardShortcut("o")
+                    .disabled(model.review != nil)
                 Button("Reload") { model.load() }
                     .keyboardShortcut("r")
+                    .disabled(model.review != nil)
+                Divider()
+                Button("Review Selected Items") { model.startReview() }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(model.review != nil || model.selection.isEmpty)
             }
             InspectorCommands()
             CommandMenu("MCP Server") { MCPMenu(server: server) }

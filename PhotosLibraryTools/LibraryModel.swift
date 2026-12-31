@@ -19,6 +19,8 @@ final class LibraryModel {
     private(set) var revision = 0
     private(set) var totalCount = 0
     var selection: Set<Asset.ID> = []
+    /// Set while in review mode.
+    private(set) var review: ReviewSession?
 
     var filter = AssetFilter.library { didSet { if filter != oldValue { refresh() } } }
     var searchText = "" { didSet { if searchText != oldValue { refresh() } } }
@@ -44,6 +46,17 @@ final class LibraryModel {
 
     var selectedAssets: [Asset] {
         selection.isEmpty ? [] : visible.filter { selection.contains($0.id) }
+    }
+
+    /// Starts review mode with the selected items, in the order they are listed.
+    func startReview() {
+        let selected = selectedAssets
+        let assets = selected.filter(\.isReviewable)
+        guard review == nil, !assets.isEmpty else { return NSSound.beep() }
+        review = ReviewSession(assets: assets, skippedCount: selected.count - assets.count, library: library) { [weak self] end in
+            self?.review = nil
+            if case .finished(didDelete: true) = end { self?.load() }
+        }
     }
 
     /// What the MCP server may read. During a reload, that is still the previous list.

@@ -6,6 +6,17 @@ struct ContentView: View {
     @SceneStorage("showsInspector") private var showsInspector = true
 
     var body: some View {
+        if let review = model.review {
+            ReviewView(session: review)
+                .frame(minWidth: 760, minHeight: 400)
+                .navigationTitle("Review")
+                .navigationSubtitle("")
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
         content
             .frame(minWidth: 500, minHeight: 300)
             .inspector(isPresented: $showsInspector) {
@@ -21,6 +32,11 @@ struct ContentView: View {
                         ForEach(AssetFilter.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .help("Choose which items to list")
+                }
+                ToolbarItem {
+                    Button("Review", systemImage: "checkmark.rectangle.stack") { model.startReview() }
+                        .disabled(model.selection.isEmpty)
+                        .help("Choose which of the selected items to keep and which to delete")
                 }
                 ToolbarItem {
                     Button("Reload", systemImage: "arrow.clockwise") { model.load() }
