@@ -54,7 +54,7 @@ struct ReviewView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            .help("Switch views (Return or Escape)")
+            .help("Switch views (Space)")
             if !session.showsSingle {
                 Slider(value: $tileSize, in: 100...600) {
                     Text("Tile size")
@@ -118,8 +118,8 @@ struct ReviewView: View {
                     Text("\(session.skippedCount) left out: already deleted, or not in your library")
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(session.showsSingle ? "↑ keep   ↓ reset   ←→ move   Esc grid"
-                                              : "K keep   U reset   ↩ single")
+                    Text(session.showsSingle ? "↑ keep   ↓ reset   ←→ move   Space grid"
+                                              : "K keep   U reset   Space single")
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -177,7 +177,8 @@ struct ReviewView: View {
         case .rightArrow: session.move(by: 1)
         case .upArrow: session.showsSingle ? session.setKept(true) : session.move(by: -session.columns)
         case .downArrow: session.showsSingle ? session.setKept(false) : session.move(by: session.columns)
-        case .carriageReturn, .enter: session.showsSingle.toggle()
+        case .carriageReturn, .enter:
+            if session.showsSingle, session.current.kind.isVideo { togglePlaying() } else { session.showsSingle.toggle() }
         default:
             if event.keyCode == 53 { // Escape
                 if session.showsSingle { session.showsSingle = false } else { cancel() }
@@ -186,7 +187,7 @@ struct ReviewView: View {
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "k": session.setKept(true)
             case "u": session.setKept(false)
-            case " ": if session.showsSingle { togglePlaying() } else { session.showsSingle = true }
+            case " ": if !event.isARepeat { session.showsSingle.toggle() }
             case "-": tileSize = max(100, tileSize / 1.25)
             case "=", "+": tileSize = min(600, tileSize * 1.25)
             default: return false
@@ -364,7 +365,7 @@ private struct ReviewSingleView: View {
                 HStack(spacing: 12) {
                     if asset.kind.isVideo {
                         DurationBadge(asset: asset)
-                        if session.video(for: asset) != nil { Text("Space to play") }
+                        if session.video(for: asset) != nil { Text("Return to play") }
                     }
                     downloadState(asset)
                     Text(asset.filename)
