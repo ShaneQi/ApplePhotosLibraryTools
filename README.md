@@ -23,7 +23,7 @@ Press Space in the list or grid to fill the window with the selected item, and S
 arrow keys go through the list, or through the selected items if there are several. A photo that is only in
 iCloud is downloaded and then shown in full. A video plays with Return, and downloads first if needed.
 
-Double-click an item to open it in Photos. Right-click items to show the file of one in Finder, copy the full files, copy the filenames, review several, or delete them (⌘⌫).
+Double-click an item to open it in Photos. Right-click items to show the file of one in Finder, copy the filenames, review several, or delete them (⌘⌫).
 The Item menu in the menu bar has the same actions.
 
 Download and Save Original… saves the files as they were taken or imported, before any edits, to a folder you

@@ -76,31 +76,6 @@ public struct PhotosLibrary: Sendable, Equatable {
         previewURLs(for: asset).first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
     }
 
-    /// Copies the full photos and videos out of the library, with the names they had when they were added.
-    /// Never replaces a file: a name that is taken gets a number. Skips items that aren't on this Mac.
-    public func copyFiles(of assets: [Asset], to folder: URL) throws -> [URL] {
-        let files = FileManager.default
-        try files.createDirectory(at: folder, withIntermediateDirectories: true)
-        return try assets.compactMap { asset in
-            guard let source = fullURL(for: asset) else { return nil }
-            let name = (asset.filename as NSString).deletingPathExtension
-            // An edited photo can have another format than its original.
-            let type = source.pathExtension
-            let original = (asset.filename as NSString).pathExtension
-            let suffix = original.lowercased() == type.lowercased() ? original : type
-            var number = 1
-            while true {
-                let target = folder.appending(path: (number == 1 ? name : "\(name) \(number)") + ".\(suffix)")
-                do {
-                    try files.copyItem(at: source, to: target)
-                    return target
-                } catch CocoaError.fileWriteFileExists {
-                    number += 1
-                }
-            }
-        }
-    }
-
     /// Moves files that belong to one item into a folder, all with the item's name and their own extension.
     /// Never replaces a file: if a name is taken, all get the same number.
     public static func move(_ files: [URL], to folder: URL, naming asset: Asset) throws -> [URL] {

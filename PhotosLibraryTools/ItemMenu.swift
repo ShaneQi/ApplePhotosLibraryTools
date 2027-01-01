@@ -5,7 +5,7 @@ import SwiftUI
 /// What can be done with the items in use. The right-click menus and the menu bar both show these.
 @MainActor
 struct ItemAction: Identifiable {
-    enum Kind { case open, close, openInPhotos, showInFinder, copy, copyFilename, saveOriginal, saveEdited, review, delete }
+    enum Kind { case open, close, openInPhotos, showInFinder, copyFilename, saveOriginal, saveEdited, review, delete }
 
     let kind: Kind
     let title: String
@@ -62,16 +62,6 @@ struct ItemAction: Identifiable {
             show.problem = "There is no file for this item on this Mac."
         }
 
-        var filesProblem = nothing
-        if isOne, full == nil {
-            filesProblem = MissingFiles.one.errorDescription
-        } else if isMany, assets.count <= 500, !assets.allSatisfy({ library.fullURL(for: $0) != nil }) {
-            // Looking for more files than that takes too long here. Copying checks again anyway.
-            filesProblem = MissingFiles.some.errorDescription
-        }
-        let copy = ItemAction(kind: .copy, title: isMany ? "Copy \(count) Items" : "Copy", problem: filesProblem) {
-            copyFiles(assets, library)
-        }
         let copyName = ItemAction(kind: .copyFilename, title: isMany ? "Copy Filenames" : "Copy Filename", problem: nothing) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(assets.map(\.filename).joined(separator: "\n"), forType: .string)
@@ -135,7 +125,7 @@ struct ItemAction: Identifiable {
         } else if !assets.isEmpty, !assets.contains(where: \.isReviewable) {
             delete.problem = isMany ? "These items can’t be deleted from here." : "This item can’t be deleted from here."
         }
-        return [[open, inPhotos, show], [copy, copyName], [saveOriginal, saveEdited], [review], [delete]]
+        return [[open, inPhotos, show], [copyName], [saveOriginal, saveEdited], [review], [delete]]
     }
 
     /// Without a menu. Beeps if it can't be done now.
@@ -152,44 +142,8 @@ struct ItemAction: Identifiable {
         }
     }
 
-    // MARK: - Files
-
-    /// Copies files with their real names. Photos names the ones in its library by identifier.
-    private static func copyFiles(_ assets: [Asset], _ library: PhotosLibrary) {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "Copied Items/\(UUID().uuidString)")
-        Task {
-            do {
-                let files = try await copy(assets, library, to: folder)
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.writeObjects(files as [NSURL])
-            } catch {
-                show(error)
-            }
-        }
-    }
-
-    private static func copy(_ assets: [Asset], _ library: PhotosLibrary, to folder: URL) async throws -> [URL] {
-        try await Task.detached(priority: .userInitiated) {
-            guard assets.allSatisfy({ library.fullURL(for: $0) != nil }) else {
-                throw assets.count == 1 ? MissingFiles.one : .some
-            }
-            return try library.copyFiles(of: assets, to: folder)
-        }.value
-    }
-
     private static func show(_ error: any Error) {
         NSAlert(error: error).runModal()
-    }
-
-    private enum MissingFiles: LocalizedError {
-        case one, some
-
-        var errorDescription: String? {
-            switch self {
-            case .one: "The full version isn’t on this Mac."
-            case .some: "Some full versions aren’t on this Mac."
-            }
-        }
     }
 }
 
