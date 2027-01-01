@@ -5,7 +5,7 @@ import SwiftUI
 /// What can be done with the items in use. The right-click menus and the menu bar both show these.
 @MainActor
 struct ItemAction: Identifiable {
-    enum Kind { case open, close, openInPhotos, showInFinder, copy, copyFilename, export, review, delete }
+    enum Kind { case open, close, openInPhotos, showInFinder, copy, copyFilename, export, saveEdited, review, delete }
 
     let kind: Kind
     let title: String
@@ -80,6 +80,21 @@ struct ItemAction: Identifiable {
             export(assets, library)
         }
 
+        var saveEdited = ItemAction(kind: .saveEdited, title: "Download and Save Edited File…", problem: nothing) {
+            if let first { model.saveEditedFile(of: first) }
+        }
+        if isMany {
+            (saveEdited.problem, saveEdited.isIrrelevant) = ("Edited files can only be saved one item at a time.", true)
+        } else if let first, !first.isEdited {
+            (saveEdited.problem, saveEdited.isIrrelevant) = ("This item has no edits.", true)
+        } else if first?.isTrashed == true {
+            saveEdited.problem = "This item is deleted."
+        } else if isOne, !SystemPhotos.isSystemLibrary(library) {
+            saveEdited.problem = "This library isn’t the System Photo Library."
+        } else if let first, model.saves.contains(where: { $0.isRunning && $0.asset.id == first.id }) {
+            saveEdited.problem = "The edited file is being saved already."
+        }
+
         var review = ItemAction(kind: .review, title: isMany ? "Review \(count) Items…" : "Review…", problem: nothing) {
             model.startReview()
         }
@@ -104,7 +119,7 @@ struct ItemAction: Identifiable {
         } else if !assets.isEmpty, !assets.contains(where: \.isReviewable) {
             delete.problem = isMany ? "These items can’t be deleted from here." : "This item can’t be deleted from here."
         }
-        return [[open, inPhotos, show], [copy, copyName, export], [review], [delete]]
+        return [[open, inPhotos, show], [copy, copyName, export, saveEdited], [review], [delete]]
     }
 
     /// Without a menu. Beeps if it can't be done now.

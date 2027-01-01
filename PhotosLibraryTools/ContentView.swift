@@ -9,7 +9,11 @@ struct ContentView: View {
     @State private var host = WindowHost()
 
     var body: some View {
-        page.background(KeyMonitor(host: host, takesCommands: true) { ItemShortcuts.handle($0, for: model) })
+        VStack(spacing: 0) {
+            page
+            EditedFileSaves(model: model)
+        }
+        .background(KeyMonitor(host: host, takesCommands: true) { ItemShortcuts.handle($0, for: model) })
     }
 
     @ViewBuilder private var page: some View {

@@ -44,12 +44,28 @@ struct PhotosLibraryToolsApp: App {
     }
 }
 
-/// Receives the files when the user chooses this app under Edit With in Photos.
+/// Receives the files when the user chooses this app under Edit With in Photos, and asks before quitting
+/// stops a download.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static var model: LibraryModel?
 
     func application(_ application: NSApplication, open urls: [URL]) {
         Self.model?.open(files: urls)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model = Self.model, model.saves.contains(where: \.isRunning) else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Quit While Saving an Edited File?"
+        alert.informativeText = "The file isn’t finished. Quitting stops the download and removes what was saved so far."
+        alert.addButton(withTitle: "Keep Saving")
+        alert.addButton(withTitle: "Quit")
+        guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        Task {
+            await model.cancelSaves()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }

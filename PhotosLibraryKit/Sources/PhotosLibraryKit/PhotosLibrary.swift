@@ -101,6 +101,35 @@ public struct PhotosLibrary: Sendable, Equatable {
         }
     }
 
+    /// Moves files that belong to one item into a folder, all with the item's name and their own extension.
+    /// Never replaces a file: if a name is taken, all get the same number.
+    public static func move(_ files: [URL], to folder: URL, naming asset: Asset) throws -> [URL] {
+        let name = (asset.filename as NSString).deletingPathExtension
+        let original = (asset.filename as NSString).pathExtension
+        var number = 1
+        while true {
+            var moved: [(from: URL, to: URL)] = []
+            do {
+                for file in files {
+                    let type = original.lowercased() == file.pathExtension.lowercased() ? original : file.pathExtension
+                    let target = folder.appending(path: (number == 1 ? name : "\(name) \(number)") + ".\(type)")
+                    try FileManager.default.moveItem(at: file, to: target)
+                    moved.append((file, target))
+                }
+                return moved.map(\.to)
+            } catch {
+                for (from, to) in moved { try FileManager.default.moveItem(at: to, to: from) }
+                guard case CocoaError.fileWriteFileExists = error else { throw error }
+                number += 1
+            }
+        }
+    }
+
+    /// The finished version of an edited item, if it is on this Mac rather than only in iCloud.
+    public func editedURL(for asset: Asset) -> URL? {
+        editedURLs(for: asset).first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+    }
+
     /// Local pictures with the most detail, best first, with the user's edits. For a video, its poster.
     public func fullSizeURLs(for asset: Asset) -> [URL] {
         (asset.kind.isVideo ? [] : mediaURLs(for: asset)) + previewURLs(for: asset)
@@ -108,14 +137,16 @@ public struct PhotosLibrary: Sendable, Equatable {
 
     /// Where the full photo or video would be, best first.
     private func mediaURLs(for asset: Asset) -> [URL] {
-        var urls: [URL] = []
-        if asset.isEdited {
-            let suffixes = asset.kind.isVideo ? ["_2_0_a.mov"] : ["_1_201_a.heic", "_1_201_a.jpeg"]
-            urls += suffixes.map { renderURL($0, asset.id, asset.source) }
-        }
+        var urls = editedURLs(for: asset)
         // An edited photo's original lacks the edits, so without a finished version the full photo isn't here.
         if let original = asset.expectedOriginalURL, asset.kind.isVideo || !asset.isEdited { urls.append(original) }
         return urls
+    }
+
+    private func editedURLs(for asset: Asset) -> [URL] {
+        guard asset.isEdited else { return [] }
+        let suffixes = asset.kind.isVideo ? ["_2_0_a.mov"] : ["_1_201_a.heic", "_1_201_a.jpeg"]
+        return suffixes.map { renderURL($0, asset.id, asset.source) }
     }
 
     func editsURL(for asset: Asset) -> URL { editsURL(id: asset.id, source: asset.source) }

@@ -174,6 +174,31 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
     }
 }
 
+@Test func movesFilesOfOneItemUnderTheSameNumber() throws {
+    try withLibrary([demo { $0.filename = "a.HEIC" }]) { library in
+        let asset = try #require(try library.loadAssets().first)
+        let folder = library.url.appending(path: "saved")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Only the second name is taken, so the first file has to move back and get a number too.
+        try Data("old".utf8).write(to: folder.appending(path: "a.mov"))
+        let files = ["x.heic", "y.mov"].map { library.url.appending(path: $0) }
+        for file in files { try Data(file.lastPathComponent.utf8).write(to: file) }
+        let saved = try PhotosLibrary.move(files, to: folder, naming: asset)
+        #expect(saved.map(\.lastPathComponent) == ["a 2.HEIC", "a 2.mov"])
+        #expect(try saved.map { try String(contentsOf: $0, encoding: .utf8) } == ["x.heic", "y.mov"])
+        #expect(try String(contentsOf: folder.appending(path: "a.mov"), encoding: .utf8) == "old")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 3)
+    }
+}
+
+@Test func editedFileIsNeverTheOriginal() throws {
+    try withLibrary([demo { ($0.edited, $0.kind, $0.filename) = (true, 1, "a.MOV") }]) { library in
+        let asset = try #require(try library.loadAssets().first)
+        #expect(library.fullURL(for: asset) == asset.originalURL)
+        #expect(library.editedURL(for: asset) == nil)
+    }
+}
+
 @Test func previewIsTheLargestOneHere() throws {
     try withLibrary([demo { $0.hasOriginal = false }]) { library in
         let asset = try #require(try library.loadAssets().first)

@@ -26,6 +26,11 @@ iCloud is downloaded and then shown in full. A video plays with Return, and down
 Double-click an item to open it in Photos. Right-click items to show the file of one in Finder, copy or export the full files, copy the filenames, review several, or delete them (⌘⌫).
 The Item menu in the menu bar has the same actions.
 
+For an edited item, Download and Save Edited File… saves the finished version to a folder you choose, exactly as
+Photos has it, without converting it. It is downloaded from iCloud if needed, and Photos may keep that copy in its
+library too. A Live Photo is saved as a photo and a video. This only works on the System Photo Library, and for
+hidden items only while the Hidden album doesn’t need Touch ID or a password.
+
 ## Review mode
 
 Select items in the list or grid and choose Review (⇧⌘R) to mark the ones to keep and delete the rest.

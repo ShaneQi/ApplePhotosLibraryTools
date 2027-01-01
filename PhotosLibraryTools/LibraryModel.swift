@@ -150,6 +150,68 @@ final class LibraryModel {
         }
     }
 
+    // MARK: - Saving edited files
+
+    /// Edited files being saved, and the ones that ended until the user dismisses them.
+    private(set) var saves: [EditedFileSave] = []
+
+    /// Asks where to, then saves the finished edited file there, downloading it if needed.
+    func saveEditedFile(of asset: Asset) {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a folder to save the finished edited version of \(asset.filename) in"
+        panel.prompt = "Save"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        Task { [library] in
+            guard await hasSpace(toSave: asset, from: library, in: folder) else { return }
+            let save = EditedFileSave(asset: asset)
+            saves.append(save)
+            save.start(from: library, to: folder) { wasCancelled in
+                if wasCancelled { self.saves.removeAll { $0 === save } }
+                // Photos may have kept what it downloaded.
+                self.recheckOriginals()
+            }
+        }
+    }
+
+    /// Asks whether to go on if the disk may get full. Only the original's size is known before the download.
+    private func hasSpace(toSave asset: Asset, from library: PhotosLibrary, in folder: URL) async -> Bool {
+        guard let size = asset.fileSize.map(Int64.init) else { return true }
+        let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeIdentifierKey]
+        func volume(_ url: URL) -> (free: Int64, id: NSObject?)? {
+            guard let values = try? url.resourceValues(forKeys: keys) else { return nil }
+            // The first is 0 on disks that don't support it.
+            let free = max(values.volumeAvailableCapacityForImportantUsage ?? 0, Int64(values.volumeAvailableCapacity ?? 0))
+            return (free, values.volumeIdentifier as? NSObject)
+        }
+        guard let target = volume(folder), let source = volume(library.url) else { return true }
+        // Photos downloads into its library first, and may keep that copy.
+        let download = library.editedURL(for: asset) == nil ? size : 0
+        let isSame = target.id == source.id
+        let margin: Int64 = 5_000_000_000
+        if target.free - size - (isSame ? download : 0) > margin, isSame || download == 0 || source.free - download > margin { return true }
+        let host = WindowHost()
+        host.window = NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain }
+        let needed = (size + (isSame ? download : 0)).formatted(.byteCount(style: .file))
+        let text = "Saving \(asset.filename) may need about \(needed), going by the size of its original."
+            + (download > 0 ? " Photos first downloads the file into its library, and may keep that copy." : "")
+        return await host.ask("The Disk May Get Full", text, buttons: [.init(title: "Cancel", isCancel: true), .init(title: "Save Anyway")]) == 1
+    }
+
+    /// Stops it if it is still running.
+    func remove(_ save: EditedFileSave) {
+        if save.isRunning { Task { await save.cancel() } } else { saves.removeAll { $0 === save } }
+    }
+
+    /// Stops all, and returns once their unfinished files are gone.
+    func cancelSaves() async {
+        for save in saves where save.isRunning { await save.cancel() }
+    }
+
+    // MARK: - Deleting
+
     private(set) var isDeleting = false
 
     /// Moves items to Recently Deleted. macOS always asks first. This asks too when there is more to know.

@@ -1,18 +1,21 @@
 import AVFoundation
 import Photos
 import PhotosLibraryKit
+import UniformTypeIdentifiers
 
 /// What needs Photos itself, through PhotoKit: deleting items, and downloading them from iCloud.
 /// Going through Photos keeps the library and iCloud in step.
 enum SystemPhotos {
     enum Failure: LocalizedError {
-        case notSystemLibrary, accessDenied, notAvailable
+        case notSystemLibrary, accessDenied, notAvailable, hiddenNotAvailable, noEditedFile
 
         var errorDescription: String? {
             switch self {
             case .notSystemLibrary: "macOS only lets apps change or download items in the System Photo Library, and this library isn’t the one."
             case .accessDenied: "In System Settings, give Photos Library Tools full access under Privacy & Security > Photos, then try again."
             case .notAvailable: "Photos doesn’t make this item available to other apps."
+            case .hiddenNotAvailable: "Photos doesn’t make hidden items available to other apps while the Hidden album is locked. In the settings of Photos, stop requiring Touch ID or a password for it, then try again."
+            case .noEditedFile: "Photos has no finished edited file for this item."
             }
         }
     }
@@ -122,9 +125,116 @@ enum SystemPhotos {
         }
     }
 
+    // MARK: - Saving edited files
+
+    enum SaveProgress {
+        case downloading(Double)
+        /// Bytes written so far.
+        case writing(Int64)
+    }
+
+    /// Saves the finished version of an edited item, byte for byte as Photos has it, and downloads it if needed.
+    /// A Live Photo has two files. Leaves nothing behind if it fails or is cancelled.
+    static func saveEditedFiles(of asset: Asset, in library: PhotosLibrary, to folder: URL,
+                                progress: @escaping @MainActor (SaveProgress) -> Void) async throws -> [URL] {
+        guard let item = try await fetch([asset], in: library)[asset.id] else {
+            throw asset.isHidden ? Failure.hiddenNotAvailable : .notAvailable
+        }
+        let types: [PHAssetResourceType] = asset.kind.isVideo ? [.fullSizeVideo] : [.fullSizePhoto, .fullSizePairedVideo]
+        let all = PHAssetResource.assetResources(for: item)
+        let resources = types.compactMap { type in all.first { $0.type == type } }
+        // Without the main one, the rest isn't the finished version.
+        guard resources.first?.type == types[0] else { throw Failure.noEditedFile }
+
+        // In the same folder, so that the finished files only need a new name.
+        let unfinished = folder.appending(path: ".Unfinished \(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: unfinished, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: unfinished) }
+        var files: [URL] = []
+        var written: Int64 = 0
+        for (index, resource) in resources.enumerated() {
+            let type = UTType(resource.uniformTypeIdentifier)?.preferredFilenameExtension
+            let named = (resource.originalFilename as NSString).pathExtension
+            let file = unfinished.appending(path: "\(index).\(named.isEmpty ? type ?? "data" : named)")
+            written += try await write(resource, to: file, after: written, progress: progress)
+            files.append(file)
+        }
+        try Task.checkCancellation()
+        return try PhotosLibrary.move(files, to: folder, naming: asset)
+    }
+
+    /// Returns the number of bytes. Photos can also write the file itself, but then it can't be cancelled.
+    private static func write(_ resource: PHAssetResource, to file: URL, after before: Int64,
+                              progress: @escaping @MainActor (SaveProgress) -> Void) async throws -> Int64 {
+        let writer = try FileWriter(file)
+        defer { writer.close() }
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.progressHandler = { @Sendable value in Task { @MainActor in progress(.downloading(value)) } }
+        let manager = PHAssetResourceManager.default()
+        let _: Bool = try await request(cancel: { manager.cancelDataRequest($0) }) { request in
+            manager.requestData(for: resource, options: options) { @Sendable data in
+                do {
+                    let count = try writer.write(data)
+                    Task { @MainActor in progress(.writing(before + count)) }
+                } catch {
+                    request.cancel(throwing: error)
+                }
+            } completionHandler: { @Sendable error in
+                request.finish(error == nil ? true : nil, error.map { [PHImageErrorKey: $0] })
+            }
+        }
+        let count = try writer.finish()
+        guard count > 0 else { throw Failure.noEditedFile }
+        return count
+    }
+
+    /// PhotoKit hands over data on its own queue, and may still do so after a request was cancelled.
+    private final class FileWriter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var handle: FileHandle?
+        private var count: Int64 = 0
+
+        init(_ file: URL) throws {
+            try Data().write(to: file, options: .withoutOverwriting)
+            handle = try FileHandle(forWritingTo: file)
+        }
+
+        /// Returns the number of bytes so far.
+        func write(_ data: Data) throws -> Int64 {
+            try lock.withLock {
+                guard let handle else { throw CancellationError() }
+                try handle.write(contentsOf: data)
+                count += Int64(data.count)
+                return count
+            }
+        }
+
+        func finish() throws -> Int64 {
+            try lock.withLock {
+                try handle?.synchronize()
+                try handle?.close()
+                handle = nil
+                return count
+            }
+        }
+
+        func close() {
+            lock.withLock {
+                try? handle?.close()
+                handle = nil
+            }
+        }
+    }
+
+    // MARK: - Requests
+
     /// Waits for a PhotoKit request, and cancels it with the task.
-    private static func request<Value>(_ start: (Request<Value>) -> PHImageRequestID) async throws -> Value {
-        let request = Request<Value>()
+    private static func request<Value>(
+        cancel: @escaping @Sendable (Int32) -> Void = { PHImageManager.default().cancelImageRequest($0) },
+        _ start: (Request<Value>) -> Int32
+    ) async throws -> Value {
+        let request = Request<Value>(cancel: cancel)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 request.begin(continuation)
@@ -144,14 +254,17 @@ enum SystemPhotos {
     private final class Request<Value>: @unchecked Sendable {
         private let lock = NSLock()
         private var continuation: CheckedContinuation<Handover<Value>, any Error>?
-        private var id: PHImageRequestID?
+        private var id: Int32?
         private var isCancelled = false
+        private let cancelRequest: @Sendable (Int32) -> Void
+
+        init(cancel: @escaping @Sendable (Int32) -> Void) { cancelRequest = cancel }
 
         func begin(_ continuation: CheckedContinuation<Handover<Value>, any Error>) {
             lock.withLock { self.continuation = continuation }
         }
 
-        func started(_ id: PHImageRequestID) {
+        func started(_ id: Int32) {
             let isCancelled = lock.withLock {
                 self.id = id
                 return self.isCancelled
@@ -159,13 +272,13 @@ enum SystemPhotos {
             if isCancelled { cancel() }
         }
 
-        func cancel() {
+        func cancel(throwing error: any Error = CancellationError()) {
             let id = lock.withLock {
                 isCancelled = true
                 return self.id
             }
-            if let id { PHImageManager.default().cancelImageRequest(id) }
-            take()?.resume(throwing: CancellationError())
+            if let id { cancelRequest(id) }
+            take()?.resume(throwing: error)
         }
 
         func finish(_ value: Value?, _ info: [AnyHashable: Any]?) {
