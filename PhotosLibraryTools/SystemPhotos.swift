@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// Going through Photos keeps the library and iCloud in step.
 enum SystemPhotos {
     enum Failure: LocalizedError {
-        case notSystemLibrary, accessDenied, notAvailable, hiddenNotAvailable, noEditedFile
+        case notSystemLibrary, accessDenied, notAvailable, hiddenNotAvailable, noEditedFile, noOriginal
 
         var errorDescription: String? {
             switch self {
@@ -16,6 +16,7 @@ enum SystemPhotos {
             case .notAvailable: "Photos doesn’t make this item available to other apps."
             case .hiddenNotAvailable: "Photos doesn’t make hidden items available to other apps while the Hidden album is locked. In the settings of Photos, stop requiring Touch ID or a password for it, then try again."
             case .noEditedFile: "Photos has no finished edited file for this item."
+            case .noOriginal: "Photos has no complete original for this item."
             }
         }
     }
@@ -125,7 +126,23 @@ enum SystemPhotos {
         }
     }
 
-    // MARK: - Saving edited files
+    // MARK: - Saving files
+
+    enum FileVersion {
+        /// As taken or imported, before any edits.
+        case original
+        /// The finished version with the edits.
+        case edited
+
+        var name: String { self == .original ? "original" : "edited version" }
+
+        fileprivate func types(isVideo: Bool) -> [PHAssetResourceType] {
+            switch self {
+            case .original: isVideo ? [.video] : [.photo, .alternatePhoto, .pairedVideo]
+            case .edited: isVideo ? [.fullSizeVideo] : [.fullSizePhoto, .fullSizePairedVideo]
+            }
+        }
+    }
 
     enum SaveProgress {
         case downloading(Double)
@@ -133,18 +150,26 @@ enum SystemPhotos {
         case writing(Int64)
     }
 
-    /// Saves the finished version of an edited item, byte for byte as Photos has it, and downloads it if needed.
-    /// A Live Photo has two files. Leaves nothing behind if it fails or is cancelled.
-    static func saveEditedFiles(of asset: Asset, in library: PhotosLibrary, to folder: URL,
+    /// Saves one version of an item, byte for byte as Photos has it, and downloads it if needed. A Live Photo has
+    /// two files, and so does a RAW photo with a JPEG. Leaves nothing behind if it fails or is cancelled.
+    static func saveFiles(_ version: FileVersion, of asset: Asset, in library: PhotosLibrary, to folder: URL,
                                 progress: @escaping @MainActor (SaveProgress) -> Void) async throws -> [URL] {
-        guard let item = try await fetch([asset], in: library)[asset.id] else {
-            throw asset.isHidden ? Failure.hiddenNotAvailable : .notAvailable
+        var resources: [PHAssetResource] = []
+        var copies: [URL] = []
+        do {
+            guard let item = try await fetch([asset], in: library)[asset.id] else {
+                throw asset.isHidden ? Failure.hiddenNotAvailable : .notAvailable
+            }
+            let types = version.types(isVideo: asset.kind.isVideo)
+            let all = PHAssetResource.assetResources(for: item)
+            resources = types.compactMap { type in all.first { $0.type == type } }
+            // Without the main one, the rest isn't the whole item.
+            guard resources.first?.type == types[0] else { throw version == .original ? Failure.noOriginal : .noEditedFile }
+        } catch {
+            // Photos doesn't share every item, for example deleted ones. Originals on this Mac don't need it.
+            guard version == .original, let local = library.originalURLs(for: asset) else { throw error }
+            (resources, copies) = ([], local)
         }
-        let types: [PHAssetResourceType] = asset.kind.isVideo ? [.fullSizeVideo] : [.fullSizePhoto, .fullSizePairedVideo]
-        let all = PHAssetResource.assetResources(for: item)
-        let resources = types.compactMap { type in all.first { $0.type == type } }
-        // Without the main one, the rest isn't the finished version.
-        guard resources.first?.type == types[0] else { throw Failure.noEditedFile }
 
         // In the same folder, so that the finished files only need a new name.
         let unfinished = folder.appending(path: ".Unfinished \(UUID().uuidString)", directoryHint: .isDirectory)
@@ -157,6 +182,11 @@ enum SystemPhotos {
             let named = (resource.originalFilename as NSString).pathExtension
             let file = unfinished.appending(path: "\(index).\(named.isEmpty ? type ?? "data" : named)")
             written += try await write(resource, to: file, after: written, progress: progress)
+            files.append(file)
+        }
+        for (index, copy) in copies.enumerated() {
+            let file = unfinished.appending(path: "\(index).\(copy.pathExtension)")
+            try FileManager.default.copyItem(at: copy, to: file)
             files.append(file)
         }
         try Task.checkCancellation()
@@ -185,7 +215,7 @@ enum SystemPhotos {
             }
         }
         let count = try writer.finish()
-        guard count > 0 else { throw Failure.noEditedFile }
+        guard count > 0 else { throw Failure.notAvailable }
         return count
     }
 

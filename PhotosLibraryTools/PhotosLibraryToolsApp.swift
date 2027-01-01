@@ -57,8 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model = Self.model, model.saves.contains(where: \.isRunning) else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = "Quit While Saving an Edited File?"
-        alert.informativeText = "The file isn’t finished. Quitting stops the download and removes what was saved so far."
+        alert.messageText = "Quit While Saving Files?"
+        alert.informativeText = "Quitting stops the download and removes the unfinished file."
         alert.addButton(withTitle: "Keep Saving")
         alert.addButton(withTitle: "Quit")
         guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }

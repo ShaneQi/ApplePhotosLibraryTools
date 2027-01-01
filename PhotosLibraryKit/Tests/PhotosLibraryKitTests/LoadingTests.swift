@@ -191,6 +191,35 @@ private func demo(_ change: (inout DemoLibrary.DemoAsset) -> Void) -> DemoLibrar
     }
 }
 
+@Test func filesOfTheSameTypeGetDifferentNames() throws {
+    try withLibrary([demo { $0.filename = "a.JPG" }]) { library in
+        let asset = try #require(try library.loadAssets().first)
+        let files = ["x.jpg", "y.jpg"].map { library.url.appending(path: $0) }
+        for file in files { try Data().write(to: file) }
+        let saved = try PhotosLibrary.move(files, to: library.url, naming: asset)
+        #expect(saved.map(\.lastPathComponent) == ["a.JPG", "a-2.JPG"])
+    }
+}
+
+@Test func originalOfALivePhotoNeedsItsVideo() throws {
+    try withLibrary([demo { $0.subtype = 2 }]) { library in
+        let asset = try #require(try library.loadAssets().first)
+        let photo = try #require(asset.originalURL)
+        #expect(library.originalURLs(for: asset) == nil)
+        let video = photo.deletingLastPathComponent().appending(path: asset.id + "_3.mov")
+        try Data().write(to: video)
+        #expect(library.originalURLs(for: asset) == [photo, video])
+    }
+}
+
+@Test func originalIsNeverTheEditedFile() throws {
+    try withLibrary([demo { $0.edited = true }, demo { $0.hasOriginal = false }]) { library in
+        for asset in try library.loadAssets() {
+            #expect(library.originalURLs(for: asset) == asset.originalURL.map { [$0] })
+        }
+    }
+}
+
 @Test func editedFileIsNeverTheOriginal() throws {
     try withLibrary([demo { ($0.edited, $0.kind, $0.filename) = (true, 1, "a.MOV") }]) { library in
         let asset = try #require(try library.loadAssets().first)

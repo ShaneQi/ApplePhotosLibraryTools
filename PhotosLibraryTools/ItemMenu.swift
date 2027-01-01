@@ -5,7 +5,7 @@ import SwiftUI
 /// What can be done with the items in use. The right-click menus and the menu bar both show these.
 @MainActor
 struct ItemAction: Identifiable {
-    enum Kind { case open, close, openInPhotos, showInFinder, copy, copyFilename, export, saveEdited, review, delete }
+    enum Kind { case open, close, openInPhotos, showInFinder, copy, copyFilename, saveOriginal, saveEdited, review, delete }
 
     let kind: Kind
     let title: String
@@ -76,12 +76,28 @@ struct ItemAction: Identifiable {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(assets.map(\.filename).joined(separator: "\n"), forType: .string)
         }
-        let export = ItemAction(kind: .export, title: isMany ? "Export \(count) Items…" : "Export…", problem: filesProblem) {
-            export(assets, library)
+        func isSaving(_ asset: Asset, _ version: SystemPhotos.FileVersion) -> Bool {
+            model.saves.contains { $0.isRunning && $0.version == version && $0.assets.contains { $0.id == asset.id } }
+        }
+        var saveOriginal = ItemAction(kind: .saveOriginal, title: isMany ? "Download and Save \(count) Originals…" : "Download and Save Original…",
+                                      problem: nothing) {
+            model.saveFiles(.original, of: assets)
+        }
+        if isOne, let first {
+            if isSaving(first, .original) {
+                saveOriginal.problem = "The original is being saved already."
+            } else if library.originalURLs(for: first) == nil {
+                // What is on this Mac can be copied without Photos.
+                if first.isTrashed {
+                    saveOriginal.problem = "This item is deleted, and its original isn’t on this Mac."
+                } else if !SystemPhotos.isSystemLibrary(library) {
+                    saveOriginal.problem = "The original isn’t on this Mac, and this library isn’t the System Photo Library."
+                }
+            }
         }
 
         var saveEdited = ItemAction(kind: .saveEdited, title: "Download and Save Edited File…", problem: nothing) {
-            if let first { model.saveEditedFile(of: first) }
+            if let first { model.saveFiles(.edited, of: [first]) }
         }
         if isMany {
             (saveEdited.problem, saveEdited.isIrrelevant) = ("Edited files can only be saved one item at a time.", true)
@@ -91,7 +107,7 @@ struct ItemAction: Identifiable {
             saveEdited.problem = "This item is deleted."
         } else if isOne, !SystemPhotos.isSystemLibrary(library) {
             saveEdited.problem = "This library isn’t the System Photo Library."
-        } else if let first, model.saves.contains(where: { $0.isRunning && $0.asset.id == first.id }) {
+        } else if let first, isSaving(first, .edited) {
             saveEdited.problem = "The edited file is being saved already."
         }
 
@@ -119,7 +135,7 @@ struct ItemAction: Identifiable {
         } else if !assets.isEmpty, !assets.contains(where: \.isReviewable) {
             delete.problem = isMany ? "These items can’t be deleted from here." : "This item can’t be deleted from here."
         }
-        return [[open, inPhotos, show], [copy, copyName, export, saveEdited], [review], [delete]]
+        return [[open, inPhotos, show], [copy, copyName], [saveOriginal, saveEdited], [review], [delete]]
     }
 
     /// Without a menu. Beeps if it can't be done now.
@@ -146,23 +162,6 @@ struct ItemAction: Identifiable {
                 let files = try await copy(assets, library, to: folder)
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.writeObjects(files as [NSURL])
-            } catch {
-                show(error)
-            }
-        }
-    }
-
-    private static func export(_ assets: [Asset], _ library: PhotosLibrary) {
-        let panel = NSOpenPanel()
-        panel.message = "Choose a folder to export to"
-        panel.prompt = "Export"
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
-        Task {
-            do {
-                NSWorkspace.shared.activateFileViewerSelecting(try await copy(assets, library, to: folder))
             } catch {
                 show(error)
             }

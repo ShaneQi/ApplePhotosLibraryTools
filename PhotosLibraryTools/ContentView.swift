@@ -11,7 +11,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             page
-            EditedFileSaves(model: model)
+            FileSaves(model: model)
         }
         .background(KeyMonitor(host: host, takesCommands: true) { ItemShortcuts.handle($0, for: model) })
     }

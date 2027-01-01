@@ -110,9 +110,11 @@ public struct PhotosLibrary: Sendable, Equatable {
         while true {
             var moved: [(from: URL, to: URL)] = []
             do {
-                for file in files {
+                for (index, file) in files.enumerated() {
+                    // Two of the same type can't have the same name.
+                    let same = files[..<index].count { $0.pathExtension.lowercased() == file.pathExtension.lowercased() }
                     let type = original.lowercased() == file.pathExtension.lowercased() ? original : file.pathExtension
-                    let target = folder.appending(path: (number == 1 ? name : "\(name) \(number)") + ".\(type)")
+                    let target = folder.appending(path: (number == 1 ? name : "\(name) \(number)") + (same > 0 ? "-\(same + 1)" : "") + ".\(type)")
                     try FileManager.default.moveItem(at: file, to: target)
                     moved.append((file, target))
                 }
@@ -123,6 +125,14 @@ public struct PhotosLibrary: Sendable, Equatable {
                 number += 1
             }
         }
+    }
+
+    /// The original of an item, and the video of a Live Photo. Nil unless all of it is on this Mac.
+    public func originalURLs(for asset: Asset) -> [URL]? {
+        guard let original = asset.expectedOriginalURL, Asset.isHere(original.path(percentEncoded: false)) else { return nil }
+        guard asset.kind == .livePhoto else { return [original] }
+        let video = original.deletingLastPathComponent().appending(path: asset.id + "_3.mov")
+        return Asset.isHere(video.path(percentEncoded: false)) ? [original, video] : nil
     }
 
     /// The finished version of an edited item, if it is on this Mac rather than only in iCloud.
