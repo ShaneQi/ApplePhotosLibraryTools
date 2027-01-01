@@ -5,7 +5,7 @@ import SwiftUI
 /// What can be done with the items in use. The right-click menus and the menu bar both show these.
 @MainActor
 struct ItemAction: Identifiable {
-    enum Kind { case open, close, openInPhotos, showInFinder, copyFilename, saveOriginal, saveEdited, review, delete }
+    enum Kind { case open, close, openInPhotos, showInFinder, copyFilename, saveOriginal, saveEdited, revert, review, delete }
 
     let kind: Kind
     let title: String
@@ -101,6 +101,26 @@ struct ItemAction: Identifiable {
             saveEdited.problem = "The edited file is being saved already."
         }
 
+        let revertable = assets.filter(\.isRevertable)
+        var revert = ItemAction(kind: .revert, title: revertable.count > 1 ? "Revert \(revertable.count.formatted()) Items to Original…"
+                                    : "Revert to Original…", problem: nothing) {
+            // Asks again rather than use the ones from when the menu was made.
+            model.revert(model.itemsInUse)
+        }
+        if !assets.isEmpty, !assets.contains(where: \.isEdited) {
+            (revert.problem, revert.isIrrelevant) = (isMany ? "These items have no edits." : "This item has no edits.", true)
+        } else if !isInList {
+            revert.problem = "Go back to the list to revert items."
+        } else if model.isReverting || model.isDeleting {
+            revert.problem = "Items are being changed already."
+        } else if !assets.isEmpty, !SystemPhotos.isSystemLibrary(library) {
+            revert.problem = "This library isn’t the System Photo Library."
+        } else if !assets.isEmpty, revertable.isEmpty {
+            revert.problem = isMany ? "These items can’t be changed from here." : "This item can’t be changed from here."
+        } else if revertable.contains(where: { isSaving($0, .edited) }) {
+            revert.problem = "The edited file is still being saved."
+        }
+
         var review = ItemAction(kind: .review, title: isMany ? "Review \(count) Items…" : "Review…", problem: nothing) {
             model.startReview()
         }
@@ -118,14 +138,14 @@ struct ItemAction: Identifiable {
         }
         if model.review != nil {
             (delete.problem, delete.isIrrelevant) = ("Done deletes everything you don’t keep.", true)
-        } else if model.isDeleting {
-            delete.problem = "Items are being deleted already."
+        } else if model.isDeleting || model.isReverting {
+            delete.problem = "Items are being changed already."
         } else if !assets.isEmpty, !SystemPhotos.isSystemLibrary(library) {
             delete.problem = "This library isn’t the System Photo Library."
         } else if !assets.isEmpty, !assets.contains(where: \.isReviewable) {
             delete.problem = isMany ? "These items can’t be deleted from here." : "This item can’t be deleted from here."
         }
-        return [[open, inPhotos, show], [copyName], [saveOriginal, saveEdited], [review], [delete]]
+        return [[open, inPhotos, show], [copyName], [saveOriginal, saveEdited], [revert], [review], [delete]]
     }
 
     /// Without a menu. Beeps if it can't be done now.

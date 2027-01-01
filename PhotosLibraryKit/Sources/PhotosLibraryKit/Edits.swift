@@ -24,6 +24,11 @@ public struct Edits: Sendable, Equatable {
     public let isReadable: Bool
 }
 
+extension Asset {
+    /// Whether its edits can be removed. Leaves out deleted items, and shared album items, which belong to someone else.
+    public var isRevertable: Bool { isEdited && source.isLibrary && !isTrashed }
+}
+
 extension PhotosLibrary {
     /// Reads an asset's edits. Nil when it has none, or when their details aren't on this Mac.
     public func edits(for asset: Asset) -> Edits? {

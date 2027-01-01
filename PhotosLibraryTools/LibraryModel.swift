@@ -228,7 +228,7 @@ final class LibraryModel {
         let deletable = items.filter(\.isReviewable)
         let host = WindowHost()
         host.window = NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain }
-        guard review == nil, !isDeleting, !deletable.isEmpty, host.window?.attachedSheet == nil else { return NSSound.beep() }
+        guard review == nil, !isDeleting, !isReverting, !deletable.isEmpty, host.window?.attachedSheet == nil else { return NSSound.beep() }
         isDeleting = true
         Task { [library] in
             defer { isDeleting = false }
@@ -259,6 +259,63 @@ final class LibraryModel {
                 await host.ask("Can’t Delete", "\(error.localizedDescription) Nothing was deleted.", buttons: [.init(title: "OK")])
             }
         }
+    }
+
+    // MARK: - Reverting
+
+    private(set) var isReverting = false
+
+    /// Removes the edits of items. Always asks first, as Photos can't undo it.
+    func revert(_ items: [Asset]) {
+        let revertable = items.filter(\.isRevertable)
+        let host = WindowHost()
+        host.window = NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain }
+        guard review == nil, viewer == nil, !isDeleting, !isReverting, !revertable.isEmpty,
+              host.window?.attachedSheet == nil else { return NSSound.beep() }
+        isReverting = true
+        Task { [library] in
+            defer { isReverting = false }
+            let title = revertable.count == 1 ? "Revert \(revertable[0].filename) to Original?"
+                : "Revert \(revertable.count.formatted()) Items to Original?"
+            let text = await Self.revertText(for: revertable, leftOut: items.count - revertable.count, in: library)
+            let choice = await host.ask(title, text, buttons: [
+                .init(title: "Revert", isDestructive: true), .init(title: "Cancel", isCancel: true),
+            ])
+            guard choice == 0 else { return }
+            do {
+                guard case .reverted(let skipped) = try await SystemPhotos.revert(revertable, in: library) else { return }
+                if skipped.count < revertable.count, library.url == self.library.url { load() }
+                if !skipped.isEmpty {
+                    let names = skipped.prefix(5).map(\.filename).joined(separator: ", ")
+                    let hidden = skipped.contains(where: \.isHidden)
+                        ? " Hidden items can only be changed while the Hidden album doesn’t need Touch ID or a password." : ""
+                    await host.ask(skipped.count == 1 ? "1 Item Wasn’t Reverted" : "\(skipped.count.formatted()) Items Weren’t Reverted",
+                                   "Photos didn’t revert \(names)\(skipped.count > 5 ? " and others" : "").\(hidden)",
+                                   buttons: [.init(title: "OK")])
+                }
+            } catch {
+                await host.ask("Can’t Revert", error.localizedDescription, buttons: [.init(title: "OK")])
+            }
+        }
+    }
+
+    /// What the user should know before the edits are gone.
+    private static func revertText(for items: [Asset], leftOut: Int, in library: PhotosLibrary) async -> String {
+        var parts = ["This removes all edits and the finished edited \(items.count == 1 ? "version" : "versions"), and can’t be undone. "
+            + "To keep \(items.count == 1 ? "it" : "one"), cancel and choose Download and Save Edited File first."]
+        if items.count == 1 {
+            let edits = await Task.detached(priority: .userInitiated) { library.edits(for: items[0]) }.value
+            if let edits, !edits.items.isEmpty {
+                parts.append("Edits: " + edits.items.map { $0.isOn ? $0.name : "\($0.name) (off)" }.joined(separator: ", ") + ".")
+            }
+        }
+        if items.contains(where: { $0.isEditedByCamera || $0.types.contains { [.portrait, .cinematic, .sloMo].contains($0) } }) {
+            parts.append("Effects from the camera, such as Portrait, Cinematic or slo-mo, may be removed too.")
+        }
+        let shared = items.count { $0.source == .sharedLibrary }
+        if shared > 0 { parts.append("In the Shared Library: \(shared.formatted()). Reverting changes them for everyone in it.") }
+        if leftOut > 0 { parts.append("Left out: \(leftOut.formatted()), without edits, deleted or not in your library.") }
+        return parts.joined(separator: "\n\n")
     }
 
     /// Goes on to the item after the deleted ones, or the one before if they were last.

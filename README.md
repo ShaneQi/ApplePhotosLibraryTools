@@ -23,7 +23,7 @@ Press Space in the list or grid to fill the window with the selected item, and S
 arrow keys go through the list, or through the selected items if there are several. A photo that is only in
 iCloud is downloaded and then shown in full. A video plays with Return, and downloads first if needed.
 
-Double-click an item to open it in Photos. Right-click items to show the file of one in Finder, copy the filenames, review several, or delete them (⌘⌫).
+Double-click an item to open it in Photos. Right-click items to show the file of one in Finder, copy the filenames, revert edits, review several, or delete them (⌘⌫).
 The Item menu in the menu bar has the same actions.
 
 Download and Save Original… saves the files as they were taken or imported, before any edits, to a folder you
@@ -31,6 +31,11 @@ choose. For an edited item, Download and Save Edited File… saves the finished 
 has, without converting it. Files are downloaded from iCloud if needed, and Photos may keep that copy in its library
 too. A Live Photo is saved as a photo and a video. Downloading only works on the System Photo Library, and for hidden
 items only while the Hidden album doesn’t need Touch ID or a password.
+
+Revert to Original… removes all edits of the selected items, through PhotoKit. It also works where Photos has no
+Revert button, such as on a video that only has the Cinematic effect switched off and takes up double the space for it.
+It asks first, because it can’t be undone. It only works on the System Photo Library, and for hidden items only while
+the Hidden album doesn’t need Touch ID or a password. To keep the edited version, save that first.
 
 ## Review mode
 

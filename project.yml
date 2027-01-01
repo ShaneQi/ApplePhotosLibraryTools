@@ -33,7 +33,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: Photos Library Tools
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.photography
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Photos Library Tools downloads, saves and deletes the items you choose in your Photos library.
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Photos Library Tools downloads, saves, reverts and deletes the items you choose in your Photos library.
         # Sign to run locally (ad-hoc), no Apple developer team needed.
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"

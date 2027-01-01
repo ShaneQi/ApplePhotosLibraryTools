@@ -3,7 +3,7 @@ import Photos
 import PhotosLibraryKit
 import UniformTypeIdentifiers
 
-/// What needs Photos itself, through PhotoKit: deleting items, and downloading them from iCloud.
+/// What needs Photos itself, through PhotoKit: deleting and reverting items, and downloading them from iCloud.
 /// Going through Photos keeps the library and iCloud in step.
 enum SystemPhotos {
     enum Failure: LocalizedError {
@@ -74,6 +74,35 @@ enum SystemPhotos {
         nonisolated(unsafe) let assets = assets as NSArray
         // Photos calls the block on its own queue.
         try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetChangeRequest.deleteAssets(assets) }
+    }
+
+    // MARK: - Reverting
+
+    enum RevertOutcome {
+        case cancelled
+        /// `skipped` are the ones Photos doesn't let this app change, or that still have edits.
+        case reverted(skipped: [Asset])
+    }
+
+    /// Removes all edits and the finished edited files. Photos can't undo this. It also works on items for
+    /// which Photos itself has no Revert button, such as videos with only the Cinematic effect switched off.
+    static func revert(_ assets: [Asset], in library: PhotosLibrary) async throws -> RevertOutcome {
+        let found = try await fetch(assets, in: library).filter { $0.value.canPerform(.content) }
+        guard !found.isEmpty else { return .reverted(skipped: assets) }
+        do {
+            try await performRevert(of: Array(found.values))
+        } catch let error as PHPhotosError where error.code == .userCancelled {
+            return .cancelled
+        }
+        let after = try await fetch(assets, in: library)
+        return .reverted(skipped: assets.filter { found[$0.id] == nil || after[$0.id]?.hasAdjustments != false })
+    }
+
+    private static func performRevert(of assets: [PHAsset]) async throws {
+        // Photos calls the block on its own queue.
+        try await PHPhotoLibrary.shared().performChanges { @Sendable in
+            for asset in assets { PHAssetChangeRequest(for: asset).revertAssetContentToOriginal() }
+        }
     }
 
     // MARK: - Downloading

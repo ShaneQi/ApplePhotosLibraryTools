@@ -100,3 +100,20 @@ func realEdits() throws {
     }
     for (name, count) in counts.sorted(by: { $0.key < $1.key }) { print(count, name) }
 }
+
+@Test func onlyOffersToRevertEditedItemsFromTheUsersLibrary() throws {
+    let changes: [(inout DemoLibrary.DemoAsset) -> Void] = [
+        { $0.edited = true }, { $0.edited = true; $0.inSharedLibrary = true }, { $0.edited = true; $0.editedByCamera = true },
+        { _ in }, { $0.edited = true; $0.trashed = true },
+        { $0.edited = true; $0.scope = 2; $0.sharedAlbum = "Family" }, { $0.edited = true; $0.scope = 3 },
+    ]
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).photoslibrary")
+    defer { try? FileManager.default.removeItem(at: url) }
+    try DemoLibrary.create(at: url, assets: changes.enumerated().map { index, change in
+        var asset = DemoLibrary.DemoAsset()
+        asset.filename = "\(index)"
+        change(&asset)
+        return asset
+    })
+    #expect(try PhotosLibrary(url: url).loadAssets().filter(\.isRevertable).map(\.filename).sorted() == ["0", "1", "2"])
+}
