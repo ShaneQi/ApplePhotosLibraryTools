@@ -104,7 +104,6 @@ extension FileKind {
         switch self {
         case .original: "original"
         case .livePhotoVideo: "Live Photo video"
-        case .fullSizeJPEG: "full-size JPEG"
         case .editedPhoto: "finished edited photo"
         case .editedVideo: "finished edited video"
         case .editedLivePhotoVideo: "edited Live Photo video"

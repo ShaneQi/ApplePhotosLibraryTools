@@ -63,7 +63,7 @@ you didn’t look at.
 
 File > iCloud Backup Preview… shows what a backup of iCloud Photos to a folder would do: what would be saved, what
 is saved already, and what would move to the archive because it was deleted, hidden or edited again. Hidden items and
-Recently Deleted are left out, and so are Shared Albums. Save Lists… writes the lists as CSV.
+Recently Deleted are left out, and so are Shared Albums and the JPEG copies Photos once made of some PNG and GIF files. Save Lists… writes the lists as CSV.
 
 It is only a preview. Nothing is downloaded or saved, and nothing changes in Photos or the backup folder. It works on
 a temporary copy of the database in which Photos keeps what iCloud holds, and finds files in the backup by name only:

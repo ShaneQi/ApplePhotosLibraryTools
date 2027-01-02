@@ -382,7 +382,6 @@ private extension FileKind {
         switch self {
         case .original: "Original photos and videos"
         case .livePhotoVideo: "Live Photo videos"
-        case .fullSizeJPEG: "Full-size JPEG versions"
         case .editedPhoto: "Finished edited photos"
         case .editedVideo: "Finished edited videos"
         case .editedLivePhotoVideo: "Edited Live Photo videos"

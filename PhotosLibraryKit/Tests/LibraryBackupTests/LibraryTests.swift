@@ -10,7 +10,7 @@ private func kept(_ plan: BackupPlan) -> [String: FileKind] {
     Dictionary(uniqueKeysWithValues: plan.files.map { ($0.id.rawValue, $0.file.kind) })
 }
 
-@Test func keepsTheFilesOfEveryKindAndNoPreviews() throws {
+@Test func keepsTheFilesOfEveryKindAndNoPreviewsOrJPEGCopies() throws {
     let result = try plan([
         DemoItem(fp("photo"), [.init(type: 1, fingerprint: fp("photo")), .init(type: 2, fingerprint: fp("jpeg")),
                                .init(type: 5, fingerprint: fp("thumb")), .init(type: 22, fingerprint: fp("aae"))]) {
@@ -28,7 +28,7 @@ private func kept(_ plan: BackupPlan) -> [String: FileKind] {
         },
     ])
     #expect(kept(result) == [
-        fp("photo"): .original, fp("jpeg"): .fullSizeJPEG, fp("edit"): .editedPhoto,
+        fp("photo"): .original, fp("edit"): .editedPhoto,
         fp("video"): .original, fp("videoedit"): .editedVideo,
         fp("live"): .original, fp("livevideo"): .livePhotoVideo,
         fp("liveedit"): .editedPhoto, fp("livevideoedit"): .editedLivePhotoVideo,

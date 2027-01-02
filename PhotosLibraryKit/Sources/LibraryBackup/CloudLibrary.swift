@@ -3,21 +3,21 @@ import PhotosLibraryKit
 
 /// What a file in the backup is.
 public enum FileKind: String, CaseIterable, Sendable {
-    case original, livePhotoVideo, fullSizeJPEG, editedPhoto, editedVideo, editedLivePhotoVideo
+    case original, livePhotoVideo, editedPhoto, editedVideo, editedLivePhotoVideo
 
     public var isEdit: Bool {
         switch self {
-        case .original, .livePhotoVideo, .fullSizeJPEG: false
+        case .original, .livePhotoVideo: false
         case .editedPhoto, .editedVideo, .editedLivePhotoVideo: true
         }
     }
 
-    /// From Apple's type numbers, which mean different things on an original and on an item.
+    /// From Apple's type numbers, which mean different things on an original and on an item. Type 2 on an original
+    /// is a JPEG copy that Photos made of some PNG and GIF files in 2018 and 2019. It isn't worth keeping.
     init?(type: Int, onOriginal: Bool) {
         switch (type, onOriginal) {
         case (1, true): self = .original
         case (18, true): self = .livePhotoVideo
-        case (2, true): self = .fullSizeJPEG
         case (2, false): self = .editedPhoto
         case (16, false): self = .editedVideo
         case (19, false): self = .editedLivePhotoVideo
