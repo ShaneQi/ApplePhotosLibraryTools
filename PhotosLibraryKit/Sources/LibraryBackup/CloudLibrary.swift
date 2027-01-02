@@ -77,9 +77,19 @@ public struct CloudLibrary: Sendable {
         } catch let error as CocoaError {
             throw error.code == .fileReadNoPermission ? BackupError.accessDenied : .notInICloud
         }
-        let copy = try DatabaseCopy(of: source, in: temporary)
+        try self.init(DatabaseCopy(of: source, in: temporary))
+    }
+
+    init(_ copy: DatabaseCopy) throws {
         try self.init(copy: copy.url, modified: copy.modified)
         withExtendedLifetime(copy) {}
+    }
+
+    /// A copy to keep for as long as it is needed.
+    static func copyDatabase(of library: URL, in temporary: URL) throws -> DatabaseCopy {
+        let source = databaseURL(in: library)
+        guard FileManager.default.fileExists(atPath: source.path(percentEncoded: false)) else { throw BackupError.notInICloud }
+        return try DatabaseCopy(of: source, in: temporary)
     }
 
     private init(copy: URL, modified: Date?) throws {
@@ -175,6 +185,22 @@ public struct CloudLibrary: Sendable {
     }
 
     private static func isSet(_ value: Any?) -> Bool { (value as? NSNumber)?.boolValue ?? (value != nil) }
+}
+
+/// What Photos on this Mac calls the items in iCloud, from a copy of its own database.
+enum LocalItems {
+    /// By the items' IDs in iCloud.
+    static func ids(library: URL, temporary: URL) throws -> [String: [String]] {
+        let copy = try DatabaseCopy(of: library.appending(path: "database/Photos.sqlite"), in: temporary)
+        defer { withExtendedLifetime(copy) {} }
+        var ids: [String: [String]] = [:]
+        try SQLiteDatabase(readOnly: copy.url).query("""
+            SELECT ZCLOUDASSETGUID, ZUUID FROM ZASSET WHERE ZCLOUDASSETGUID IS NOT NULL AND ZUUID IS NOT NULL
+            """) { row in
+            if let cloud = row.string(0), let local = row.string(1) { ids[cloud, default: []].append(local) }
+        }
+        return ids
+    }
 }
 
 /// Which files are on this Mac rather than only in iCloud, from a copy of Photos' own database.

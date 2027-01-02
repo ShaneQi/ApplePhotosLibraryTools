@@ -82,7 +82,8 @@ final class BackupPreview {
         case .notCreated: contents = BackupFolder()
         case .notReachable, .unreadable: break
         }
-        let plan = BackupPlan(library: cloud, folder: contents)
+        let known = contents == nil ? nil : try BackupRecords.newestComplete(in: folderURL)?.known
+        let plan = BackupPlan(library: cloud, folder: contents, known: known ?? [:])
         return Result(library: cloud, libraryURL: library, plan: plan, folder: folder, folderURL: folderURL, local: local,
                       warnings: plan.warnings(library: cloud, before: before))
     }
@@ -157,6 +158,8 @@ private extension BackupPlan.Warning {
         switch self {
         case .largeArchive(let count):
             "\(count.formatted()) files would move to the archive, more than \(BackupPlan.largeArchiveCount). Check the list before a backup."
+        case .wrongSize(let count):
+            "\(count.formatted()) files in the backup have the wrong size, so they may be damaged or still being copied. They don’t count as saved, and a backup won’t replace them."
         case .fewerItems(let now, let before):
             "Your library has far fewer items than in the last preview: \(now.formatted()) instead of \(before.formatted()). Check that Photos has finished syncing."
         case .unreadableFiles(let count):
@@ -262,6 +265,13 @@ private struct BackupResultView: View {
                 row("Would come back from the archive", FileTotal(difference.fromArchive))
             }
             archive(difference.toArchive)
+            if !difference.notRecorded.isEmpty {
+                Section {
+                    LabeledContent("Not recorded by an earlier backup", value: Self.count(difference.notRecorded.count))
+                } footer: {
+                    Text("Nothing uses these files, but a backup didn’t put them there either. They are left alone.").footer()
+                }
+            }
         } else {
             files("Files to Keep", result.plan.files)
         }
@@ -314,8 +324,8 @@ private struct BackupResultView: View {
         case .unreadable(let why):
             ("The backup folder couldn’t be read, so there is nothing to compare with. \(why) Below is everything a full backup holds.", "exclamationmark.triangle.fill")
         case .ready(let folder):
-            if folder.unexpectedFileCount > 0 {
-                ("\(folder.unexpectedFileCount.formatted()) files in the backup folder don’t have the expected name or place. They don’t count as saved.", "questionmark.folder")
+            if !folder.unexpected.isEmpty {
+                ("\(folder.unexpected.count.formatted()) files in the backup folder don’t have the expected name or place. They don’t count as saved.", "questionmark.folder")
             } else if folder.files.isEmpty && folder.archived.isEmpty {
                 ("The backup folder exists, but there are no saved files in it.", "folder")
             } else {

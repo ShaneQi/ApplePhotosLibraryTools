@@ -54,9 +54,12 @@ import Testing
     #expect(difference.fromArchive.map(\.id.rawValue) == [fp("recovered")])
     #expect(Set(difference.saved.map(\.id.rawValue)) == [fp("saved"), fp("edited"), fp("newedit"), fp("reverted")])
     #expect(Dictionary(uniqueKeysWithValues: difference.toArchive.map { ($0.fingerprint.rawValue, $0.reason) }) == [
+        fp("oldedit"): .editReplaced, fp("revertededit"): .editReverted, fp("purged"): .deleted,
+    ])
+    // No earlier backup recorded these.
+    #expect(Dictionary(uniqueKeysWithValues: difference.notRecorded.map { ($0.fingerprint.rawValue, $0.reason) }) == [
         fp("hidden"): .hidden, fp("deleted"): .deleted, fp("either"): .hidden, fp("unused"): .deleted,
-        fp("base"): .editReplaced, fp("oldedit"): .editReplaced, fp("revertededit"): .editReverted,
-        fp("purged"): .deleted, fp("stranger"): .unknown,
+        fp("base"): .editReplaced, fp("stranger"): .unknown,
     ])
     #expect(try demo.readBackup().archived[print(fp("recovered"))] == "archive/2027-01-17_2100/\(fp("recovered")).heic")
 }
@@ -65,7 +68,7 @@ import Testing
     let demo = try Demo([DemoItem(fp("a")), DemoItem(fp("b"))])
     try demo.addToBackup(["files/zz/\(fp("a")).heic", path(fp("b"), "heic.partial"), "files/stray.txt",
                           "files/kq/.DS_Store", "files/kq/@eaDir/x", "files/.DS_Store"])
-    #expect(try demo.readBackup().unexpectedFileCount == 3)
+    #expect(try demo.readBackup().unexpected.count == 3)
     #expect(try demo.plan().difference?.toSave.count == 2)
 }
 
@@ -96,8 +99,11 @@ import Testing
     let demo = try Demo([DemoItem(fp("keep"))])
     try demo.addToBackup((0..<200).map { path(fp("\($0)")) })
     let library = try demo.read()
+    let known = Dictionary(uniqueKeysWithValues: ((0..<200).map { "\($0)" } + ["onemore"]).map {
+        (print(fp($0)), BackupPlan.KnownFile(kind: .original, itemID: "gone"))
+    })
     func warnings(before: Int?) throws -> [BackupPlan.Warning] {
-        BackupPlan(library: library, folder: try demo.readBackup()).warnings(library: library, before: before)
+        BackupPlan(library: library, folder: try demo.readBackup(), known: known).warnings(library: library, before: before)
     }
     #expect(try warnings(before: nil) == [])
     try demo.addToBackup([path(fp("onemore"))])
@@ -110,7 +116,7 @@ import Testing
 @Test func savesTheListsOutsideTheLibraryAndTheBackup() throws {
     let demo = try Demo([DemoItem(fp("a")) { $0.name = "One, \"two\".HEIC" }, DemoItem(fp("a")), DemoItem(fp("gone")) { $0.deleted = true }])
     try demo.addToBackup([path(fp("gone"))])
-    let plan = try demo.plan()
+    let plan = try demo.plan(known: [print(fp("gone")): .init(kind: .original, itemID: "")])
     func save(in folder: URL) throws -> URL {
         try BackupLists.save(plan, local: [print(fp("a"))], in: folder, library: demo.library, backup: demo.backup)
     }
@@ -118,7 +124,7 @@ import Testing
     #expect(throws: BackupLists.SaveError.insideBackup) { try save(in: demo.backup) }
     let folder = try save(in: demo.root)
     #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).sorted()
-        == ["already-saved.csv", "back-from-archive.csv", "to-archive.csv", "to-save.csv"])
+        == ["already-saved.csv", "back-from-archive.csv", "not-recorded.csv", "to-archive.csv", "to-save.csv", "wrong-size.csv"])
     let saved = try String(contentsOf: folder.appending(path: "to-save.csv"), encoding: .utf8).components(separatedBy: "\r\n")
     #expect(saved.count == 4) // The header, a row for each item and the end.
     #expect(saved[1].hasPrefix("\"One, \"\"two\"\".HEIC\",2026-05-09 "))

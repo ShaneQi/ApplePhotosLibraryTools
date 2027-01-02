@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The code iCloud Photos calculates from a file's contents: 28 characters of Base64.
@@ -15,6 +16,23 @@ public struct Fingerprint: Hashable, Sendable {
         let parts = fileName.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 2, !parts[1].isEmpty, !parts[0].contains(where: { $0 == "/" || $0 == "+" }) else { return nil }
         self.init(parts[0].replacingOccurrences(of: "_", with: "/").replacingOccurrences(of: "-", with: "+"))
+    }
+
+    /// Calculates it the way iCloud Photos does.
+    public init(contentsOf url: URL) throws {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        // Read what is really stored, not what the Mac still remembers of writing it.
+        _ = fcntl(file.fileDescriptor, F_NOCACHE, 1)
+        var hash = Insecure.SHA1()
+        hash.update(data: Data("com.apple.XattrObjectSalt\0com.apple.DataObjectSalt\0".utf8))
+        while try autoreleasepool(invoking: {
+            try Task.checkCancellation()
+            guard let data = try file.read(upToCount: 4 << 20), !data.isEmpty else { return false }
+            hash.update(data: data)
+            return true
+        }) {}
+        rawValue = (Data([1]) + Data(hash.finalize())).base64EncodedString()
     }
 
     /// The name of its file in the backup, without the ending. A file name can't contain `/`.

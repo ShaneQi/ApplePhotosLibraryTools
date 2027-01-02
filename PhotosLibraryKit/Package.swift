@@ -13,8 +13,8 @@ let package = Package(
         .target(name: "PhotosLibraryKit"),
         // A local MCP server that lets AI tools query the library.
         .target(name: "LibraryMCP", dependencies: ["PhotosLibraryKit"]),
-        // Compares what iCloud Photos holds with a backup folder. Only reads, so far.
-        .target(name: "LibraryBackup", dependencies: ["PhotosLibraryKit"]),
+        // Backs up what iCloud Photos holds to a folder. Only reads from Photos.
+        .target(name: "LibraryBackup", dependencies: ["PhotosLibraryKit"], resources: [.copy("Resources")]),
         // Builds small synthetic libraries, for tests and for trying the app without real photos.
         .target(name: "DemoLibrary"),
         .executableTarget(name: "make-demo-library", dependencies: ["DemoLibrary"]),

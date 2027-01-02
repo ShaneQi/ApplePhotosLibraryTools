@@ -66,7 +66,7 @@ is saved already, and what would move to the archive because it was deleted, hid
 Recently Deleted are left out, and so are Shared Albums and the JPEG copies Photos once made of some PNG and GIF files. Save Lists… writes the lists as CSV.
 
 It is only a preview. Nothing is downloaded or saved, and nothing changes in Photos or the backup folder. It works on
-a temporary copy of the database in which Photos keeps what iCloud holds, and finds files in the backup by name only:
+a temporary copy of the database in which Photos keeps what iCloud holds, and finds files in the backup by name and size only:
 
 - `files/<3rd and 4th character, lower case>/<fingerprint>.<ending>`
 - `archive/<date_time of a run>/<fingerprint>.<ending>`

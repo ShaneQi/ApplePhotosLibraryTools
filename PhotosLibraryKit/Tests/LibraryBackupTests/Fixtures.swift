@@ -110,13 +110,13 @@ final class Demo {
 
     func read() throws -> CloudLibrary { try CloudLibrary(library: library, temporary: temporary) }
 
-    /// Creates empty files in the backup folder.
+    /// Creates files in the backup folder, of the size that made-up files have by default.
     func addToBackup(_ paths: [String]) throws {
         try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
         for path in paths {
             let file = backup.appending(path: path)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data().write(to: file)
+            try Data(count: 100).write(to: file)
         }
     }
 

@@ -23,6 +23,8 @@ public struct BackupPlan: Sendable {
         public let kind: FileKind?
         /// The hidden or deleted items that use it, if they are still known.
         public let items: [CloudItem]
+        /// What an earlier backup recorded about it.
+        public let known: KnownFile?
         public var id: Fingerprint { fingerprint }
     }
 
@@ -31,23 +33,34 @@ public struct BackupPlan: Sendable {
     public struct KnownFile: Sendable {
         public let kind: FileKind
         public let itemID: String
+        public let fileName: String
+        public let taken: String
 
-        public init(kind: FileKind, itemID: String) {
+        public init(kind: FileKind, itemID: String, fileName: String = "", taken: String = "") {
             self.kind = kind
             self.itemID = itemID
+            self.fileName = fileName
+            self.taken = taken
         }
     }
 
     public struct Difference: Sendable {
         public var toSave: [File] = []
         public var saved: [File] = []
+        /// Their name is right but their size isn't, so they are damaged or still being copied. They are never
+        /// replaced.
+        public var wrongSize: [File] = []
         public var toArchive: [ArchivedFile] = []
+        /// Nothing uses them, but no earlier backup recorded them either, so something else put them there. They
+        /// are left alone.
+        public var notRecorded: [ArchivedFile] = []
         /// Needed again, and still in the archive, so they don't have to be downloaded.
         public var fromArchive: [File] = []
     }
 
     /// All files to keep.
     public let files: [File]
+    let keptFingerprints: Set<Fingerprint>
     public let visibleItemCount: Int
     public let hiddenItemCount: Int
     /// In Recently Deleted. An item that is also hidden only counts here.
@@ -77,6 +90,7 @@ public struct BackupPlan: Sendable {
             }
         }
         self.files = files
+        keptFingerprints = Set(index.keys)
         visibleItemCount = library.items.count(where: \.isVisible)
         hiddenItemCount = library.items.count { $0.isHidden && !$0.isDeleted }
         deletedItemCount = library.items.count(where: \.isDeleted)
@@ -89,7 +103,11 @@ public struct BackupPlan: Sendable {
         var difference = Difference()
         for file in files {
             if folder.files[file.id] != nil {
-                difference.saved.append(file)
+                if let size = folder.sizes[file.id], let expected = file.size, size != expected {
+                    difference.wrongSize.append(file)
+                } else {
+                    difference.saved.append(file)
+                }
             } else if folder.archived[file.id] != nil {
                 difference.fromArchive.append(file)
             } else {
@@ -99,7 +117,7 @@ public struct BackupPlan: Sendable {
         let gone = folder.files.filter { index[$0.key] == nil }.sorted { $0.value < $1.value }
         if !gone.isEmpty {
             let items = Dictionary(library.items.map { ($0.id, $0) }) { first, _ in first }
-            difference.toArchive = gone.map { fingerprint, path in
+            let unused = gone.map { fingerprint, path in
                 let users = skipped[fingerprint]
                 let reason: ArchiveReason
                 if let users {
@@ -119,8 +137,10 @@ public struct BackupPlan: Sendable {
                     reason = .unknown
                 }
                 return ArchivedFile(fingerprint: fingerprint, path: path, reason: reason,
-                                    kind: users?.kind ?? known[fingerprint]?.kind, items: users?.items ?? [])
+                                    kind: users?.kind ?? known[fingerprint]?.kind, items: users?.items ?? [], known: known[fingerprint])
             }
+            difference.toArchive = unused.filter { $0.known != nil }
+            difference.notRecorded = unused.filter { $0.known == nil }
         }
         self.difference = difference
     }
@@ -129,6 +149,7 @@ public struct BackupPlan: Sendable {
 
     public enum Warning: Sendable, Equatable {
         case largeArchive(Int)
+        case wrongSize(Int)
         case fewerItems(now: Int, before: Int)
         case unreadableFiles(Int)
         case missingOriginals(Int)
@@ -141,6 +162,7 @@ public struct BackupPlan: Sendable {
     public func warnings(library: CloudLibrary, before: Int?) -> [Warning] {
         var warnings: [Warning] = []
         if let count = difference?.toArchive.count, count > Self.largeArchiveCount { warnings.append(.largeArchive(count)) }
+        if let count = difference?.wrongSize.count, count > 0 { warnings.append(.wrongSize(count)) }
         // 5% fewer. An ordinary clean-up stays below that.
         if let before, visibleItemCount * 20 < before * 19 { warnings.append(.fewerItems(now: visibleItemCount, before: before)) }
         if library.unreadableFileCount > 0 { warnings.append(.unreadableFiles(library.unreadableFileCount)) }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The files in a backup folder, known only by their names. Nothing here writes to it or opens a file in it.
+/// The files in a backup folder, known only by their names and sizes. Nothing here writes to it or opens a file in it.
 ///
 ///     files/<third and fourth character>/<fingerprint>.<ending>
 ///     archive/<date_time of a run>/<fingerprint>.<ending>
@@ -17,8 +17,11 @@ public struct BackupFolder: Sendable, Equatable {
     public internal(set) var files: [Fingerprint: String] = [:]
     /// The newest copy, for a file that was archived more than once.
     public internal(set) var archived: [Fingerprint: String] = [:]
+    public internal(set) var sizes: [Fingerprint: Int] = [:]
     /// Files in `files` whose name or folder isn't as expected. They don't count as saved.
-    public internal(set) var unexpectedFileCount = 0
+    public internal(set) var unexpected: [String] = []
+    /// Files that an interrupted run was still copying.
+    public internal(set) var unfinished: [String] = []
 
     public init() {}
 
@@ -43,11 +46,18 @@ public struct BackupFolder: Sendable, Equatable {
         if top.contains("files") {
             for folder in try Self.names(in: url.appending(path: "files")) {
                 try Task.checkCancellation()
-                for name in try Self.names(in: url.appending(path: "files/\(folder)"), allowsFile: true) ?? [""] {
-                    if let fingerprint = Fingerprint(fileName: name), fingerprint.folder == folder {
+                guard let found = try Self.sizes(in: url.appending(path: "files/\(folder)")) else {
+                    unexpected.append("files/\(folder)")
+                    continue
+                }
+                for (name, size) in found {
+                    if name.hasPrefix(BackupStore.unfinishedPrefix) {
+                        unfinished.append("files/\(folder)/\(name)")
+                    } else if let fingerprint = Fingerprint(fileName: name), fingerprint.folder == folder {
                         files[fingerprint] = "files/\(folder)/\(name)"
+                        sizes[fingerprint] = size
                     } else {
-                        unexpectedFileCount += 1
+                        unexpected.append("files/\(folder)/\(name)")
                     }
                 }
             }
@@ -56,7 +66,7 @@ public struct BackupFolder: Sendable, Equatable {
             // Named by date, so the newest comes last.
             for run in try Self.names(in: url.appending(path: "archive")).sorted() {
                 try Task.checkCancellation()
-                for name in try Self.names(in: url.appending(path: "archive/\(run)"), allowsFile: true) ?? [] {
+                for name in try Self.sizes(in: url.appending(path: "archive/\(run)"))?.keys.sorted() ?? [] {
                     if let fingerprint = Fingerprint(fileName: name) { archived[fingerprint] = "archive/\(run)/\(name)" }
                 }
             }
@@ -65,14 +75,22 @@ public struct BackupFolder: Sendable, Equatable {
 
     private static func names(in folder: URL) throws -> [String] {
         // The system and the NAS add their own, such as .DS_Store and @eaDir.
-        try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
-            .filter { !$0.hasPrefix(".") && !$0.hasPrefix("@") && !$0.hasPrefix("#") }
+        try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).filter { !isSystem($0) }
     }
 
-    /// Nil if it is a file rather than a folder.
-    private static func names(in folder: URL, allowsFile: Bool) throws -> [String]? {
+    private static func isSystem(_ name: String) -> Bool {
+        name == ".DS_Store" || name.hasPrefix("._") || name.hasPrefix("@") || name.hasPrefix("#")
+    }
+
+    /// The files in a folder with their sizes. Nil if it is a file itself, or a link, which is never followed.
+    private static func sizes(in folder: URL) throws -> [String: Int?]? {
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: folder.path(percentEncoded: false))) != nil { return nil }
         do {
-            return try names(in: folder)
+            // Asks for the sizes together with the names, which is much faster on a NAS.
+            let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])
+            return Dictionary(uniqueKeysWithValues: files.filter { !isSystem($0.lastPathComponent) }.map {
+                ($0.lastPathComponent, (try? $0.resourceValues(forKeys: [.fileSizeKey]))?.fileSize)
+            })
         } catch {
             var isFolder: ObjCBool = false
             if FileManager.default.fileExists(atPath: folder.path(percentEncoded: false), isDirectory: &isFolder), !isFolder.boolValue {

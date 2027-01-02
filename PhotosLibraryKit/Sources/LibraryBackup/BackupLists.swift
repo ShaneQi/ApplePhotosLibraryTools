@@ -40,6 +40,8 @@ public enum BackupLists {
             ("already-saved.csv", rows(difference.saved, local)),
             ("back-from-archive.csv", rows(difference.fromArchive, local)),
             ("to-archive.csv", archiveRows(difference.toArchive)),
+            ("wrong-size.csv", rows(difference.wrongSize, local)),
+            ("not-recorded.csv", archiveRows(difference.notRecorded)),
         ]
     }
 
@@ -57,15 +59,40 @@ public enum BackupLists {
         return rows
     }
 
-    private static func archiveRows(_ files: [BackupPlan.ArchivedFile]) -> [[String]] {
+    /// `paths` says where each file is. Its ending could be from an earlier version of this app.
+    static func savedRows(_ files: [BackupPlan.File], paths: [Fingerprint: String]) -> [[String]] {
+        var rows = [["file_name", "taken", "what", "path", "size", "item_id", "fingerprint"]]
+        for file in files {
+            for item in file.items {
+                rows.append([item.fileName ?? "", taken(item), file.file.kind.listName, paths[file.id] ?? "",
+                             file.size.map { String($0) } ?? "", item.id, file.id.rawValue])
+            }
+        }
+        return rows
+    }
+
+    static func missingRows(_ files: [(CloudItem, CloudFile, reason: String)]) -> [[String]] {
+        [["file_name", "taken", "what", "size", "item_id", "fingerprint", "reason"]] + files.map { item, file, reason in
+            [item.fileName ?? "", taken(item), file.kind.listName, file.size.map { String($0) } ?? "", item.id,
+             file.fingerprint.rawValue, reason]
+        }
+    }
+
+    /// `name` says where each file is: its path now, or its name in the archive.
+    static func archiveRows(
+        _ files: [BackupPlan.ArchivedFile], name: (BackupPlan.ArchivedFile) -> String = { $0.path }
+    ) -> [[String]] {
         var rows = [["file_name", "taken", "what", "file", "item_id", "fingerprint", "reason", "deleted_on"]]
         for file in files {
             let kind = file.kind?.listName ?? ""
             let end = [file.fingerprint.rawValue, file.reason.listName]
-            if file.items.isEmpty { rows.append(["", "", kind, file.path, ""] + end + [""]) }
+            if file.items.isEmpty {
+                let known = file.known
+                rows.append([known?.fileName ?? "", known?.taken ?? "", kind, name(file), known?.itemID ?? ""] + end + [""])
+            }
             for item in file.items {
                 let deleted = item.dateDeleted.map { format($0, offset: nil, "yyyy-MM-dd") } ?? ""
-                rows.append([item.fileName ?? "", taken(item), kind, file.path, item.id] + end + [deleted])
+                rows.append([item.fileName ?? "", taken(item), kind, name(file), item.id] + end + [deleted])
             }
         }
         return rows
