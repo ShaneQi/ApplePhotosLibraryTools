@@ -59,6 +59,20 @@ Nothing changes in Photos until you press Done and confirm. Deleted items go to 
 PhotoKit, so this only works on the System Photo Library. Everything without a keep mark is deleted, also items
 you didn’t look at.
 
+## iCloud backup preview
+
+File > iCloud Backup Preview… shows what a backup of iCloud Photos to a folder would do: what would be saved, what
+is saved already, and what would move to the archive because it was deleted, hidden or edited again. Hidden items and
+Recently Deleted are left out, and so are Shared Albums. Save Lists… writes the lists as CSV.
+
+It is only a preview. Nothing is downloaded or saved, and nothing changes in Photos or the backup folder. It works on
+a temporary copy of the database in which Photos keeps what iCloud holds, and finds files in the backup by name only:
+
+- `files/<3rd and 4th character, lower case>/<fingerprint>.<ending>`
+- `archive/<date_time of a run>/<fingerprint>.<ending>`
+
+The fingerprint is the one iCloud uses, with `/` written as `_` and `+` as `-`.
+
 ## MCP server
 
 While the app is running, AI tools can query the library through an MCP server at
@@ -73,8 +87,8 @@ run the copied command in a terminal.
 ## Layout
 
 - `PhotosLibraryTools/`: the app.
-- `PhotosLibraryKit/`: Swift package that reads the library, and the MCP server (`LibraryMCP`). Run its
-  tests with `swift test`.
+- `PhotosLibraryKit/`: Swift package that reads the library, and the MCP server (`LibraryMCP`) and the
+  backup preview (`LibraryBackup`). Run its tests with `swift test`.
 
 Apple doesn't document the database and changes it between releases. `AssetLoader.swift` treats columns
 as optional where it can and finds the numbered join tables by pattern. `Edits.swift` reads the files

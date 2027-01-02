@@ -24,6 +24,8 @@ targets:
         product: PhotosLibraryKit
       - package: PhotosLibraryKit
         product: LibraryMCP
+      - package: PhotosLibraryKit
+        product: LibraryBackup
     settings:
       base:
         PRODUCT_NAME: PhotosLibraryTools

@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Photos Library Tools lists the files in your backup folder to compare them with your library.</string>
 	<!-- Photos lists the apps that can edit an item's file type under Edit With. Xcode adds the other keys. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>

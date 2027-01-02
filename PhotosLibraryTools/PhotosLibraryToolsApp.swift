@@ -27,6 +27,8 @@ struct PhotosLibraryToolsApp: App {
                 Button("Reload") { model.load() }
                     .keyboardShortcut("r")
                     .disabled(model.review != nil)
+                Divider()
+                BackupPreviewButton()
             }
             CommandGroup(before: .toolbar) {
                 Picker("View Items", selection: $showsGrid) {
@@ -41,6 +43,19 @@ struct PhotosLibraryToolsApp: App {
             CommandMenu("Item") { ItemCommands(model: model) }
             CommandMenu("MCP Server") { MCPMenu(server: server) }
         }
+
+        Window("iCloud Backup Preview", id: BackupPreviewView.windowID) {
+            BackupPreviewView(library: model.library.url)
+        }
+        .defaultSize(width: 620, height: 780)
+    }
+}
+
+private struct BackupPreviewButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("iCloud Backup Preview…") { openWindow(id: BackupPreviewView.windowID) }
     }
 }
 
